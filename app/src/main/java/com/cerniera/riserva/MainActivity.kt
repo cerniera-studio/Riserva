@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.LinearLayout
+import com.cerniera.kit.Tier
 import com.cerniera.kit.Card
 import com.cerniera.kit.Crash
 import com.cerniera.kit.Kit
@@ -107,7 +108,7 @@ class MainActivity : Activity() {
         val last = est.lastReading
         val stale = last == null || System.currentTimeMillis() - last > 3 * 3600_000L
         if (!taskbar || stale) {
-            screen.section("Readings")
+            screen.section("Readings", Tier.ACCESS)
             screen.add(Card(this).apply {
                 row(Row(this@MainActivity, if (!taskbar) "Fold Taskbar is needed" else "No readings from Fold Taskbar",
                     if (!taskbar) "Riserva learns from Fold Taskbar, which is always running and can see which screen is on. Install it and keep it switched on."
@@ -119,7 +120,7 @@ class MainActivity : Activity() {
         }
 
         // ---- Today
-        screen.section("Today")
+        screen.section("Today", Tier.APP)
         screen.add(Card(this).apply {
             setPadding(px(14), px(14), px(14), px(10))
             addView(TimelineView(this@MainActivity).apply { samples = Model.today(this@MainActivity) })
@@ -127,7 +128,7 @@ class MainActivity : Activity() {
         })
 
         // ---- What each screen costs
-        screen.section("What each screen costs")
+        screen.section("What each screen costs", Tier.APP)
         screen.add(Card(this).apply {
             fun rate(seat: Seat, r: Rate?, learned: Float) = row(Row(this@MainActivity, seat.label,
                 if (r == null) "Still learning: ${hm(learned)} of use seen" else "Learned from ${hm(r.hours)} over the last week",
@@ -140,7 +141,7 @@ class MainActivity : Activity() {
         if (ratio != null) screen.add(text("An hour unfolded costs about %.1f hours on the cover.".format(ratio), 13.5f, Kit.MUTED).apply { setPadding(px(4), px(10), px(4), 0) })
 
         // ---- The reserve lamp
-        screen.section("Reserve lamp")
+        screen.section("Reserve lamp", Tier.APP)
         val choices = Prefs.RESERVE_CHOICES
         screen.add(text("Lights when the main screen has less than this left", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
         screen.add(Segmented(this, choices.map { "${it.toInt()} h" }, choices.indexOf(Prefs.reserveHours(this)).coerceAtLeast(0)) {
@@ -156,6 +157,7 @@ class MainActivity : Activity() {
             row(Row(this@MainActivity, "Forget the readings", "Start learning again from now", endValue("Forget  ›", Kit.CHAMPAGNE)) { forget() })
         }, px(14))
 
+        screen.order.at("Doctrine", Tier.NOTES)
         screen.add(doctrineCard(NOTES), px(24))
         screen.add(text("Version " + runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?"), 12f, Kit.MUTED).apply { setPadding(px(4), px(16), 0, px(24)) })
 
