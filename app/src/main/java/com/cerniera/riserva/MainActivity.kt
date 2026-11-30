@@ -19,7 +19,6 @@ import com.cerniera.kit.Screen
 import com.cerniera.kit.Segmented
 import com.cerniera.kit.Sheet
 import com.cerniera.kit.Toggle
-import com.cerniera.kit.doctrineCard
 import com.cerniera.kit.endValue
 import com.cerniera.kit.primary
 import com.cerniera.kit.px
@@ -103,6 +102,10 @@ class MainActivity : Activity() {
             screen.add(power, px(14))
         }
 
+        // ---- How it works (30 Nov 2026): folded, first under the gauge. It used to sit at the foot
+        // inside the doctrine card; the doctrine itself now lives on the studio's site only.
+        screen.add(howItWorks("The two readings, the lamp and how it learns", NOTES), px(22))
+
         // ---- The meter: only says something when readings are not arriving (the Giulietta principle)
         val taskbar = runCatching { packageManager.getPackageInfo(TASKBAR, 0) }.isSuccess
         val last = est.lastReading
@@ -157,8 +160,6 @@ class MainActivity : Activity() {
             row(Row(this@MainActivity, "Forget the readings", "Start learning again from now", endValue("Forget  ›", Kit.CHAMPAGNE)) { forget() })
         }, px(14))
 
-        screen.order.at("Doctrine", Tier.NOTES)
-        screen.add(doctrineCard(NOTES), px(24))
         screen.add(text("Version " + runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?"), 12f, Kit.MUTED).apply { setPadding(px(4), px(16), 0, px(24)) })
 
         val root = panes.build()
@@ -186,10 +187,20 @@ class MainActivity : Activity() {
     companion object {
         const val TASKBAR = "com.fergusonconsultancy.foldtaskbar"
         val NOTES = listOf(
-            "Membrane" to "One tank, two readings. The main screen's hours and the cover's are the same charge read at two rates, so spending either lowers both, as a trip computer's range falls whichever road you take.",
-            "Concentrato" to "Nothing but the two figures and the lamp at rest. Rates, today's line and the settings wait beside or below the gauge.",
-            "The Giulietta principle" to "The reserve lamp is dark most days. The readings card appears only when readings stop arriving.",
+            "One tank, two readings" to "The main screen's hours and the cover's are the same charge read at two rates, so spending either lowers both, as a trip computer's range falls whichever road you take.",
+            "At rest" to "Nothing but the two figures and the lamp at rest. Rates, today's line and the settings wait beside or below the gauge.",
+            "The reserve lamp" to "The reserve lamp is dark most days. The readings card appears only when readings stop arriving.",
             "How it learns" to "Fold Taskbar is always running, so it notes which screen is on, the charge and the current at every change and every five minutes, and hands each reading to Riserva. The charge lost between two readings belongs to the screen that was on. Charging is left out, and each day counts half as much as one three and a half days newer.",
         )
     }
 }
+
+/** How it works (30 Nov 2026): a folded card of plain notes, near the top of the page. */
+fun android.content.Context.howItWorks(sub: String, notes: List<Pair<String, String>>): android.view.View =
+    com.cerniera.kit.Fold(this, "How it works", sub).apply {
+        val ctx = this@howItWorks
+        notes.forEachIndexed { i, (name, words) ->
+            body.addView(ctx.text(name, 15f, Kit.INK, 500), LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.px(if (i == 0) 2 else 14) })
+            body.addView(ctx.text(words, 13.5f, Kit.MUTED, 400), LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.px(3) })
+        }
+    }
