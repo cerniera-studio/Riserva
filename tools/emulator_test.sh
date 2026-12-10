@@ -20,6 +20,11 @@ for m in $(seq 0 5 60); do send $(( 180 - m )) main $(( 90 - m / 6 )); done
 for m in $(seq 0 5 60); do send $(( 120 - m )) cover $(( 80 - m * 4 / 60 )); done
 send 60 off 76
 send 1 off 76
+# Andatura (10 Dec 2026): three earlier days at this time, on the cover at about 0.6%/h, so today's
+# last ninety minutes (half an hour on the cover, then asleep) read as a heavy pace and the amber line shows
+for d in 1 2 3; do
+  for m in $(seq 0 5 100); do send $(( d * 1440 + 100 - m )) cover $(( 95 - m / 100 )); done
+done
 adb shell am start -n $PKG/.MainActivity
 sleep 6; shot home
 adb shell input swipe 540 1900 540 700 300; sleep 1; shot home-today

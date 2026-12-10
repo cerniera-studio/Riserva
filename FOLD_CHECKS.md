@@ -26,3 +26,11 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] Lights with the chosen hours, with a quiet notification
 - [ ] Spia shows the notification as a champagne lamp
 - [ ] Goes out on the charger, and the notification is withdrawn
+
+## Andatura: the pace
+
+- [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"
+- [ ] On an ordinary day there's no pace line
+- [ ] Settings, What each screen costs: Today's pace, with the usual rate at this time
+- [ ] The widget's label carries the pace on a heavy day, or reads "Riserva · quick pace" when narrow
+- [ ] On a heavy day the reserve lamp lights by the pace, and the notice says "at this pace"
