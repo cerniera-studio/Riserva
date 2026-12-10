@@ -7,6 +7,8 @@ source tools/emu.sh
 
 adb install -r Riserva.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+# Off the charger (10 Dec 2026): the pace and the lamp say nothing while charging, so the walk runs on battery
+adb shell dumpsys battery unplug
 adb logcat -c
 
 # The meter's readings, as Fold Taskbar sends them: every five minutes, 10%/h unfolded, 4%/h on
@@ -45,5 +47,6 @@ done
 
 bash tools/shapes.sh
 
+adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
 if crashed; then echo "::error::Riserva crashed"; exit 1; fi
