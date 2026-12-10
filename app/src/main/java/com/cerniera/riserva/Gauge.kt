@@ -37,6 +37,8 @@ object Gauge {
             y = figure(c, cv, x, y, "MAIN SCREEN", e.hoursMain, e.learnedMain, big, ink, muted)
             y += big * 0.55f
             y = figure(c, cv, x, y, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
+            // Andatura: on a heavy day, the pace beneath the figures (it may take two lines on the cover)
+            e.heavy?.let { y = pace(c, cv, x, y + big * 0.42f, w - x, big, it, ink) }
             y += big * 0.6f
             lamp(c, cv, x, y, big * 0.9f, e, ink, muted)
         } else {
@@ -48,6 +50,8 @@ object Gauge {
             tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink)
             figure(c, cv, 0f, top, "MAIN", e.hoursMain, e.learnedMain, big, ink, muted)
             figure(c, cv, w * 0.42f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted)
+            // Andatura: on a heavy day, the pace in the space between the figures and the tank
+            e.heavy?.let { pace(c, cv, 0f, top + big * 1.26f + big * 0.3f, w * 0.8f, big, it, ink) }
             // The lamp sits at the far end, above the tank's F
             lamp(c, cv, w * 0.82f, top + big * 0.25f, big * 0.8f, e, ink, muted, compact = true)
         }
@@ -117,6 +121,35 @@ object Gauge {
         return y
     }
 
+    /**
+     * Andatura (10 Dec 2026): "2 h 40 at this pace · 6 h 00 usually", after an amber bead (Spia's amber,
+     * the colour of a warning that isn't yet reserve). One line where it fits; otherwise the two halves
+     * on two lines, never cut. Returns the y below it.
+     */
+    private fun pace(c: Context, cv: Canvas, x: Float, top: Float, width: Float, big: Float, pace: Pace, ink: Int): Float {
+        p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT; p.letterSpacing = 0f
+        p.typeface = Kit.sans(c, 450); p.textSize = big * 0.24f
+        val bead = p.textSize * 0.42f
+        val tx = x + bead * 2f + p.textSize * 0.45f
+        val room = width - (tx - x)
+        val lines = pace.words().let { whole -> if (p.measureText(whole) <= room) listOf(whole) else whole.split(" · ") }
+        // Two lines that still don't fit get smaller rather than cut
+        val widest = lines.maxOf { p.measureText(it) }
+        if (widest > room) p.textSize *= room / widest
+        var y = top + p.textSize
+        p.color = AMBER
+        cv.drawCircle(x + bead, y - p.textSize * 0.34f, bead, p)
+        lines.forEachIndexed { i, line ->
+            if (i > 0) y += p.textSize * 1.3f
+            p.color = if (i == 0) ink else withAlpha(ink, 0.62f)
+            cv.drawText(line, tx, y, p)
+        }
+        return y
+    }
+
+    /** Spia's amber (fold-taskbar, 30 Nov 2026): the same lamp colour across the family. */
+    const val AMBER = 0xFFF5A232.toInt()
+
     /** The reserve lamp: an ember most days, lit rosso with a glow in reserve. */
     private fun lamp(c: Context, cv: Canvas, x: Float, top: Float, size: Float, e: Estimate, ink: Int, muted: Int, compact: Boolean = false) {
         val lw = size * 0.62f; val lh = size * 0.34f
@@ -153,7 +186,15 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     val k = G.scale(w, h); val pad = G.inset(w, h, k)
     val shape = G.shape(w, h)
     val showLabel = h >= 100f && shape != Grammar.Shape.TILE
-    val top = if (showLabel) G.eyebrow(c, cv, s, if (e.reserve) "Riserva · reserve" else "Riserva", pad, pad, w - 2 * pad, k) else pad
+    // Andatura: on a heavy day the label carries the pace, as fully as the width allows
+    val eyebrow = when {
+        e.reserve -> "Riserva · reserve"
+        else -> e.heavy?.let { pc ->
+            val lp = G.label(c, k, 0)
+            listOf("Riserva · ${hm(pc.hoursNow)} at this pace", "Riserva · quick pace").firstOrNull { lp.measureText(it.uppercase()) <= w - 2 * pad }
+        } ?: "Riserva"
+    }
+    val top = if (showLabel) G.eyebrow(c, cv, s, eyebrow, pad, pad, w - 2 * pad, k) else pad
     // The foot: the tank, a thick line, with the lamp at its end
     val tankH = (6f * k).coerceAtMost(h * 0.08f).coerceAtLeast(4f)
     val lampW = tankH * 2.2f
@@ -225,7 +266,8 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
 /** The gauge as a view, for the app. */
 class GaugeView(c: Context) : View(c) {
     var estimate: Estimate? = null
-        set(v) { field = v; contentDescription = v?.let { "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" + if (it.reserve) ", reserve" else "" }; invalidate() }
+        set(v) { field = v; contentDescription = v?.let { "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" +
+            (it.heavy?.let { pc -> ", ${pc.words().replace(" · ", ", ")}" } ?: "") + if (it.reserve) ", reserve" else "" }; invalidate() }
 
     // Given a height by its pane, it takes it; in the cover's single column it asks for 300 dp
     override fun onMeasure(w: Int, h: Int) {

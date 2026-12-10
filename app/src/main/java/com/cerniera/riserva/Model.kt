@@ -73,11 +73,20 @@ data class Estimate(
     val learnedCover: Float,
     val reserveAt: Float,
     val lastReading: Long?,
+    /** Andatura (10 Dec 2026): the pace kept now beside the usual one, when there is enough to say. */
+    val pace: Pace? = null,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
-    /** The reserve lamp: on battery, with less than the chosen hours left on the main screen. */
-    val reserve get() = !charging && (hoursMain ?: Float.MAX_VALUE) < reserveAt
+    /** The pace, only on a heavy day: most days the gauge says nothing about it. */
+    val heavy get() = pace?.takeIf { !charging && it.heavy }
+    /**
+     * The reserve lamp: on battery, with less than the chosen hours left on the main screen, or
+     * (Andatura) less than that left at the pace being kept on a heavy day, so it lights in time.
+     */
+    val reserve get() = !charging && minOf(hoursMain ?: Float.MAX_VALUE, heavy?.hoursNow ?: Float.MAX_VALUE) < reserveAt
+    /** Lit by the pace rather than the main screen's usual rate: the notice says so. */
+    val reserveByPace get() = reserve && heavy?.let { it.hoursNow < (hoursMain ?: Float.MAX_VALUE) } == true
 }
 
 /**
@@ -125,10 +134,11 @@ object Model {
             if (raw[i] < need || hours[i] <= 0 || drop[i] <= 0) return null
             return Rate((drop[i] / hours[i]).toFloat().coerceAtLeast(0.05f), raw[i].toFloat())
         }
-        return Estimate(pct(now, cap).toFloat().coerceIn(0f, 100f), now.charging,
+        val level = pct(now, cap).toFloat().coerceIn(0f, 100f)
+        return Estimate(level, now.charging,
             rate(Seat.MAIN, LEARN_ON), rate(Seat.COVER, LEARN_ON), rate(Seat.OFF, LEARN_OFF),
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
-            Prefs.lastMeter(c).takeIf { it > 0 })
+            Prefs.lastMeter(c).takeIf { it > 0 }, Andatura.of(all, now, cap, level))
     }
 
     /** Today's readings, for the timeline: midnight to now. */

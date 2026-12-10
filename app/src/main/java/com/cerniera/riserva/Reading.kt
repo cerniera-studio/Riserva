@@ -77,12 +77,16 @@ object Reserve {
         })
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val cover = e.hoursCover?.let { " Folded, about ${hm(it)} on the cover." } ?: ""
+        // Andatura: lit early by a heavy day's pace, it says so, beside the usual
+        val pace = e.heavy?.takeIf { e.reserveByPace }
+        val title = if (pace != null) "Riserva: about ${hm(pace.hoursNow)} at this pace" else "Riserva: about ${hm(e.hoursMain)} on the main screen"
+        val words = (if (pace != null) "Faster than usual today (about ${hm(pace.hoursUsual)} at your usual pace). " else "") + "Stay folded to stretch it.$cover"
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(Kit.Fixed.ROSSO)
-            .setContentTitle("Riserva: about ${hm(e.hoursMain)} on the main screen")
-            .setContentText("Stay folded to stretch it.$cover")
-            .setStyle(Notification.BigTextStyle().bigText("Stay folded to stretch it.$cover"))
+            .setContentTitle(title)
+            .setContentText(words)
+            .setStyle(Notification.BigTextStyle().bigText(words))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -163,7 +167,7 @@ class GaugeWidget : AppWidgetProvider() {
                     spent += bw.toLong() * bh * 4
                     map[s] = RemoteViews(c.packageName, R.layout.gauge).apply {
                         setImageViewBitmap(R.id.picture, picture(c, id, bw, bh, d * up * k, e, look))
-                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}")
+                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: ""))
                         // Each widget's own tap, carrying its id: the tap's bounds measure the widget
                         setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, id,
                             Intent(c, MainActivity::class.java).putExtra(EXTRA_ID, id).putExtra("rw", s.width).putExtra("rh", s.height),

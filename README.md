@@ -14,9 +14,10 @@ One UI gives a single "time left" and per-app percentages. It doesn't know that 
 ## On screen
 
 - **The gauge:** one tank, two figures. Upright on the cover the tank stands beside them; on any wider shape it lies beneath them, in a pane of its own.
-- **Reserve lamp:** lights rosso when the main screen has less than 1, 2 or 3 hours left (2 by default), with Power saving one tap away. A quiet notification goes with it, so Fold Taskbar's Spia shows a champagne lamp.
+- **The pace (Andatura):** on a heavy day, when the tank has fallen at least a third faster than usual over the last ninety minutes, an amber line under the figures reads "2 h 40 at this pace · 6 h 00 usually". Usual is the median of the same ninety minutes of the clock on the last seven days (at least three of them), every screen together. Most days it says nothing.
+- **Reserve lamp:** lights rosso when the main screen has less than 1, 2 or 3 hours left (2 by default), or on a heavy day when that much is left at the pace being kept, so it lights in time, with Power saving one tap away. A quiet notification goes with it, so Fold Taskbar's Spia shows a champagne lamp.
 - **Today:** the charge from midnight, each stretch in the colour of the screen that spent it.
-- **What each screen costs:** the rates, and how many cover hours one unfolded hour is worth.
+- **What each screen costs:** the rates, today's pace beside the usual one, and how many cover hours one unfolded hour is worth.
 - **Widget:** the gauge at the widget's own size, one picture each way round.
 
 ## Get the APK
