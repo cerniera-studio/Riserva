@@ -45,7 +45,24 @@ for f in preview_riserva matrix-192x164 matrix-255x164 matrix-255x267 matrix-128
   adb exec-out run-as $PKG cat files/$f.png > "shot-$f.png" 2>/dev/null
 done
 
+# Rifornimento (18 Dec 2026): the widget at every size, filling and done, from a made-up charge
+for kind in filling done short; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es rifornimento $kind >/dev/null; sleep 5
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50; do
+    adb exec-out run-as $PKG cat files/$f.png > "shot-$kind-$f.png" 2>/dev/null
+  done
+done
+
 bash tools/shapes.sh
+
+# The real thing: the plug goes in while Riserva is open, and out again
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
+adb shell dumpsys battery set ac 1; sleep 4; shot plug-in
+adb shell input swipe 540 1700 540 500 300; sleep 1; shot plug-in-lower
+adb shell cmd jobscheduler run -f $PKG 31; sleep 3
+adb shell run-as $PKG tail -3 files/readings.csv | tee plug.txt
+grep -q ",1" plug.txt || echo "::error::No reading on the charger was kept"
+adb shell dumpsys battery unplug; sleep 4; shot plug-out
 
 adb shell dumpsys battery reset
 adb logcat -d > app-log.txt

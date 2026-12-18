@@ -39,6 +39,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- On the charger (Rifornimento): a reading as the charge begins and every quarter hour. Runs only while charging -->
+        <service android:name=".Filling" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Fold Widgets says its look or the wallpaper changed: redraw to match -->
         <receiver android:name=".GaugeLook" android:exported="true">
             <intent-filter><action android:name="com.cerniera.LOOK_CHANGED" /></intent-filter>
