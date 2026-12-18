@@ -26,7 +26,16 @@ data class Sample(val t: Long, val seat: Seat, val level: Int, val charge: Int, 
         fun now(c: Context, seat: Seat): Sample {
             val bm = c.getSystemService(BatteryManager::class.java)
             return Sample(System.currentTimeMillis(), seat, bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), bm.isCharging)
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), plugged(c))
+        }
+
+        /**
+         * Whether the plug is in (Rifornimento, 18 Dec 2026). Android's isCharging can come a minute and
+         * a half late, and says no once battery protection holds the charge; the plug itself is neither.
+         */
+        fun plugged(c: Context): Boolean {
+            val b = runCatching { c.applicationContext.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+            return b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } ?: c.getSystemService(BatteryManager::class.java).isCharging
         }
     }
 }
@@ -75,6 +84,10 @@ data class Estimate(
     val lastReading: Long?,
     /** Andatura (10 Dec 2026): the pace kept now beside the usual one, when there is enough to say. */
     val pace: Pace? = null,
+    /** Rifornimento (18 Dec 2026): the charge under way, on the charger only. */
+    val fill: Fill? = null,
+    /** Main-screen hours of a usual day, once three have been seen. */
+    val usualDay: Float? = null,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
@@ -135,10 +148,14 @@ object Model {
             return Rate((drop[i] / hours[i]).toFloat().coerceAtLeast(0.05f), raw[i].toFloat())
         }
         val level = pct(now, cap).toFloat().coerceIn(0f, 100f)
+        val main = rate(Seat.MAIN, LEARN_ON)
+        val usual = Rifornimento.usualDay(all, now.t, cap)
+        val remaining = if (now.charging) runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrNull() else null
         return Estimate(level, now.charging,
-            rate(Seat.MAIN, LEARN_ON), rate(Seat.COVER, LEARN_ON), rate(Seat.OFF, LEARN_OFF),
+            main, rate(Seat.COVER, LEARN_ON), rate(Seat.OFF, LEARN_OFF),
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
-            Prefs.lastMeter(c).takeIf { it > 0 }, Andatura.of(all, now, cap, level))
+            Prefs.lastMeter(c).takeIf { it > 0 }, Andatura.of(all, now, cap, level),
+            Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining), usual)
     }
 
     /** Today's readings, for the timeline: midnight to now. */
@@ -164,6 +181,18 @@ object Prefs {
     fun setReserveHours(c: Context, v: Float) = of(c).edit().putFloat("reserve_hours", v).apply()
     fun tell(c: Context) = of(c).getBoolean("tell", true)
     fun setTell(c: Context, v: Boolean) = of(c).edit().putBoolean("tell", v).apply()
+    /** Enough for: null is the usual day, as learned; otherwise these many main-screen hours. */
+    val ENOUGH_CHOICES = listOf<Float?>(null, 4f, 6f, 8f)
+    fun enoughHours(c: Context): Float? = of(c).getFloat("enough_hours", 0f).takeIf { it > 0f }
+    fun setEnoughHours(c: Context, v: Float?) = of(c).edit().putFloat("enough_hours", v ?: 0f).apply()
+    fun tellEnough(c: Context) = of(c).getBoolean("tell_enough", true)
+    fun setTellEnough(c: Context, v: Boolean) = of(c).edit().putBoolean("tell_enough", v).apply()
+    /** This charge has had its notice. Cleared as the plug comes out. */
+    fun toldEnough(c: Context) = of(c).getBoolean("told_enough", false)
+    fun setToldEnough(c: Context, v: Boolean) = of(c).edit().putBoolean("told_enough", v).apply()
+    /** Permission for notices is asked for once, the first time Riserva is open on the charger. */
+    fun asked(c: Context) = of(c).getBoolean("asked_notices", false)
+    fun setAsked(c: Context) = of(c).edit().putBoolean("asked_notices", true).apply()
     /** Whether the reserve lamp was lit at the last reading, so a notice goes only when it lights. */
     fun lit(c: Context) = of(c).getBoolean("lit", false)
     fun setLit(c: Context, v: Boolean) = of(c).edit().putBoolean("lit", v).apply()

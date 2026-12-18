@@ -22,7 +22,7 @@ except Exception:
     print(f"::error::{name}: no layout recorded"); sys.exit(0)
 vw, vh = d["view"]; il, it, ir, ib = d["insets"]; ox, oy = d["origin"]
 bad, seen = [], []
-for k in ("gauge", "power"):
+for k in ("gauge", "power") + (("words",) if "words" in d["parts"] else ()):
     if k not in d["parts"]: bad.append(f"{k} not laid out"); continue
     l, t, r, b = d["parts"][k]
     l -= ox; r -= ox; t -= oy; b -= oy
@@ -36,7 +36,7 @@ PY
 open_app() {
   adb shell run-as $PKG rm -f files/layout.json
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
+  adb shell am start -W -n $PKG/.MainActivity $1 >/dev/null; sleep 5
 }
 
 for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-portrait 1503x1568 280 0" "main-landscape 1503x1568 280 1"; do
@@ -56,6 +56,12 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
   sleep 1
   adb exec-out screencap -p > "shot-shape-$name.png"
   check "Riserva, $name" | tee -a shapes.txt
+  # Rifornimento (18 Dec 2026): the same shape on the charger, from a made-up charge
+  for kind in filling done short; do
+    open_app "--es rifornimento $kind"; sleep 1
+    adb exec-out screencap -p > "shot-fill-$kind-$name.png"
+    check "Riserva on the charger ($kind), $name" | tee -a shapes.txt
+  done
 done
 
 adb shell settings put system user_rotation 0

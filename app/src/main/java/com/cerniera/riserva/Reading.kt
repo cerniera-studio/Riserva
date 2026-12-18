@@ -26,6 +26,7 @@ class RiservaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Crash.install(this, "Riserva")
+        Filling.watch(this)
     }
 }
 
@@ -37,8 +38,11 @@ class Reading : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != ACTION) return
         val seat = Seat.of(i.getStringExtra("state")) ?: return
-        val s = Sample(i.getLongExtra("t", System.currentTimeMillis()), seat, i.getIntExtra("level", -1),
-            i.getIntExtra("charge", 0), i.getIntExtra("current", 0), i.getBooleanExtra("charging", false))
+        val t = i.getLongExtra("t", System.currentTimeMillis())
+        // A reading of this minute takes the plug's own word for charging (see Sample.plugged)
+        val fresh = Math.abs(System.currentTimeMillis() - t) < 60_000L
+        val s = Sample(t, seat, i.getIntExtra("level", -1),
+            i.getIntExtra("charge", 0), i.getIntExtra("current", 0), if (fresh) Sample.plugged(c) else i.getBooleanExtra("charging", false))
         if (s.level !in 0..100) return
         Store.add(c, s)
         Prefs.setLastMeter(c, s.t)
@@ -53,6 +57,7 @@ class Reading : BroadcastReceiver() {
             val e = Model.estimate(c, latest)
             GaugeWidget.updateAll(c, e)
             Reserve.check(c, e)
+            Enough.check(c, e)
         }
     }
 }
@@ -167,7 +172,8 @@ class GaugeWidget : AppWidgetProvider() {
                     spent += bw.toLong() * bh * 4
                     map[s] = RemoteViews(c.packageName, R.layout.gauge).apply {
                         setImageViewBitmap(R.id.picture, picture(c, id, bw, bh, d * up * k, e, look))
-                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: ""))
+                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: "") +
+                            (e.fill?.let { ", charging, ${it.figure()}, ${it.enough(::clock)}" } ?: ""))
                         // Each widget's own tap, carrying its id: the tap's bounds measure the widget
                         setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, id,
                             Intent(c, MainActivity::class.java).putExtra(EXTRA_ID, id).putExtra("rw", s.width).putExtra("rh", s.height),

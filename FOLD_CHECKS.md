@@ -27,6 +27,16 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] Spia shows the notification as a champagne lamp
 - [ ] Goes out on the charger, and the notification is withdrawn
 
+## Rifornimento: on the charger
+
+- [ ] Plug in with Riserva open: the main figure turns to the hours put back, with "Enough by …" beneath
+- [ ] The time given is within ten minutes of when it really gets there
+- [ ] Main screen: the tank stands one side of the crease, the hours and the time on the other
+- [ ] Enough for: the usual day given matches how you use the main screen
+- [ ] The widget's label carries it within a few minutes of plugging in, and while the screen is off it keeps up
+- [ ] A quiet notice once there's enough, gone when you unplug
+- [ ] With battery protection on, after three full charges the tank closes off at the level it stops at
+
 ## Andatura: the pace
 
 - [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"
