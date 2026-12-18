@@ -64,6 +64,14 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
   done
 done
 
+# By night, on the charger: the main screen, then the cover
+adb shell cmd uimode night yes
+for s in "main-night 1503x1568 280" "cover-night 823x1920 320"; do
+  set -- $s; shape "$2" "$3" 0; name=$1; open_app "--es rifornimento filling"; sleep 1
+  adb exec-out screencap -p > "shot-fill-$name.png"
+done
+adb shell cmd uimode night no
+
 adb shell settings put system user_rotation 0
 adb shell wm size reset; adb shell wm density reset
 sleep 3

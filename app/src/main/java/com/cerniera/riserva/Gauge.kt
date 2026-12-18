@@ -79,31 +79,32 @@ object Gauge {
             val tankW = (w * 0.24f).coerceAtMost(u * 0.34f)
             tank(cv, RectF(0f, h * 0.04f, tankW, h * 0.96f), e, vertical = true, ink = ink, flow = flow)
             val x = tankW + w * 0.1f
-            words(c, cv, x, h * 0.04f, w - x, h * 0.92f, e, f, ink, muted)
+            words(c, cv, x, h * 0.04f, w - x, h * 0.92f, e, f, ink, muted, lamp = true)
         } else {
             val tankH = (h * 0.2f).coerceIn(u * 0.12f, u * 0.3f)
             val big = (h * 0.3f).coerceAtMost(w * 0.11f)
             val top = h * 0.08f
             val small = (big * 0.3f).coerceAtLeast(12f * c.resources.displayMetrics.density).coerceAtMost(big * 0.45f)
-            val tankTop = minOf(h - tankH, top + big * 1.35f + small * 3.6f)
+            val tankTop = minOf(h - tankH, top + big * 1.52f + small * 3.7f)
             tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink, flow = flow)
             put(c, cv, 0f, top, "MAIN", f, big, w * 0.44f, ink)
             figure(c, cv, w * 0.5f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted)
-            val y = line(c, cv, 0f, top + big * 1.35f, w, small, f.put(::clock), null, muted)
+            val y = line(c, cv, 0f, top + big * 1.52f, w, small, f.put(::clock), null, muted)
             line(c, cv, 0f, y + small * 0.45f, w, small, f.enough(::clock), bead(f), ink)
             lamp(c, cv, w * 0.88f, top + big * 0.1f, big * 0.8f, e, ink, muted, compact = true)
         }
     }
 
     /** The words alone, set as large as the room allows: the main figure and its two lines, then the cover's. */
-    fun words(c: Context, cv: Canvas, x: Float, top: Float, w: Float, h: Float, e: Estimate, f: Fill, ink: Int, muted: Int) {
-        val big = minOf(h * 0.15f, w * 0.26f)
+    fun words(c: Context, cv: Canvas, x: Float, top: Float, w: Float, h: Float, e: Estimate, f: Fill, ink: Int, muted: Int, lamp: Boolean = false) {
+        val big = minOf(h * (if (lamp) 0.15f else 0.19f), w * 0.26f)
         val small = (big * 0.3f).coerceAtLeast(12f * c.resources.displayMetrics.density)
         var y = put(c, cv, x, top, "MAIN SCREEN", f, big, w, ink)
-        y = line(c, cv, x, y + small * 0.7f, w, small, f.put(::clock), null, muted)
+        y = line(c, cv, x, y + small * 0.95f, w, small, f.put(::clock), null, muted)
         y = line(c, cv, x, y + small * 0.5f, w, small, f.enough(::clock), bead(f), ink)
         y = figure(c, cv, x, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
-        lamp(c, cv, x, y + big * 0.42f, big * 0.9f, e, ink, muted)
+        // Apart from the tank, the charge is named on the tank itself
+        if (lamp) lamp(c, cv, x, y + big * 0.42f, big * 0.9f, e, ink, muted)
     }
 
     /** The tank alone, standing the height of its pane, with its marks named beside it. */
@@ -116,7 +117,9 @@ object Gauge {
         val d = c.resources.displayMetrics.density
         p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT; p.letterSpacing = 0f
         val size = (tw * 0.12f).coerceIn(12f * d, 17f * d)
-        val room = w - box.right - 12f * d
+        // Clear of the notch, which stands two walls proud of the glass
+        val nx = box.right + tw * 0.12f + 10f * d
+        val room = w - nx
         // Enough first; the others give way where they would touch it
         val taken = ArrayList<Float>()
         fun name(level: Float, words: String, colour: Int) {
@@ -125,7 +128,7 @@ object Gauge {
             taken += y
             p.typeface = Kit.sans(c, 450); p.textSize = size; p.color = colour
             val m = p.measureText(words); if (m > room) p.textSize *= room / m
-            cv.drawText(words, box.right + 12f * d, y + p.textSize * 0.36f, p)
+            cv.drawText(words, nx, y + p.textSize * 0.36f, p)
         }
         f.enoughLevel?.takeIf { it <= f.top }?.let { name(it, f.enoughAt?.takeIf { !f.done }?.let { t -> "enough, ${clock(t)}" } ?: "enough", Kit.CHAMPAGNE) }
         if (f.top < 100f) name(f.top, "stops at ${f.top.toInt()}%", muted)
@@ -154,15 +157,16 @@ object Gauge {
         p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT; p.letterSpacing = 0f
         p.typeface = Kit.sans(c, 450); p.textSize = size
         val r = size * 0.36f
-        val tx = if (bead != null) x + r * 2f + size * 0.45f else x
+        val cx = x + r * 1.7f  // the glow stays inside the view
+        val tx = if (bead != null) cx + r * 1.7f + size * 0.3f else x
         val room = width - (tx - x)
         val lines = if (p.measureText(words) <= room) listOf(words) else words.split(" · ")
         val widest = lines.maxOf { p.measureText(it) }
         if (widest > room) p.textSize *= room / widest
         var y = top + p.textSize
         if (bead != null) {
-            p.color = withAlpha(bead, 0.28f); cv.drawCircle(x + r, y - p.textSize * 0.34f, r * 1.7f, p)
-            p.color = bead; cv.drawCircle(x + r, y - p.textSize * 0.34f, r, p)
+            p.color = withAlpha(bead, 0.28f); cv.drawCircle(cx, y - p.textSize * 0.34f, r * 1.7f, p)
+            p.color = bead; cv.drawCircle(cx, y - p.textSize * 0.34f, r, p)
         }
         lines.forEachIndexed { i, l ->
             if (i > 0) y += p.textSize * 1.3f
@@ -213,7 +217,7 @@ object Gauge {
         // Enough, cut into the wall itself: a champagne notch at each side of the mark
         e.fill?.enoughLevel?.takeIf { it <= e.fill.top }?.let {
             val t = (it / 100f).coerceIn(0f, 1f)
-            p.color = Kit.CHAMPAGNE; p.strokeWidth = wall * 1.5f; p.strokeCap = Paint.Cap.BUTT
+            p.color = Kit.CHAMPAGNE; p.strokeWidth = wall * 0.9f; p.strokeCap = Paint.Cap.BUTT
             if (vertical) { val y = inner.bottom - inner.height() * t
                 cv.drawLine(box.left - wall, y, box.left + wall * 2f, y, p); cv.drawLine(box.right - wall * 2f, y, box.right + wall * 2f, y, p) }
             else { val x = inner.left + inner.width() * t
@@ -238,7 +242,7 @@ object Gauge {
         fun band(a: Float, b: Float) = if (vertical) cv.drawRect(inner.left, minOf(a, b), inner.right, maxOf(a, b), p) else cv.drawRect(minOf(a, b), inner.top, maxOf(a, b), inner.bottom, p)
         val from = at(f.from); val surface = if (vertical) liquid.top else liquid.right
         p.shader = null; p.style = Paint.Style.FILL
-        p.color = 0x52352410; band(at(0f), from)
+        p.color = 0x40352410; band(at(0f), from)
         p.color = withAlpha(0xFFFFFFFF.toInt(), 0.35f); band(from - wall * 0.2f, from + wall * 0.2f)
         flow.tide?.let { t ->
             // Brightest midway, gone at each end, so it never jumps
