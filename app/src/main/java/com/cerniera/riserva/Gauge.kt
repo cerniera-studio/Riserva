@@ -362,7 +362,7 @@ object Gauge {
         } else p.color = withAlpha(ink, 0.12f)
         cv.drawRoundRect(r, lh / 2, lh / 2, p)
         if (compact) return
-        p.typeface = Kit.sans(c, 450); p.textSize = (size * 0.22f).coerceAtLeast(12f * c.resources.displayMetrics.density); p.textAlign = Paint.Align.LEFT
+        p.typeface = Kit.sans(c, 450); p.textSize = (size * 0.28f).coerceAtLeast(12f * c.resources.displayMetrics.density); p.textAlign = Paint.Align.LEFT
         p.color = if (e.reserve) ink else muted
         val words = when {
             e.charging -> "Charging · ${e.level.toInt()}%"

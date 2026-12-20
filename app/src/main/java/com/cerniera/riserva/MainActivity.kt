@@ -262,7 +262,8 @@ class MainActivity : Activity() {
         // Test only: the emulator's own launcher can swallow swipes, so the walk asks for a place down the page
         if (debuggable()) intent?.getIntExtra("down", -1)?.takeIf { it >= 0 }?.let { d ->
             if (intent.getBooleanExtra("open", false)) how.body.visibility = View.VISIBLE
-            main.postDelayed({ screen.root.scrollTo(0, px(d)) }, 1200)
+            // Asked until it lands: the first frame can be slow there, and an unlaid page can't move
+            for (t in 1..6) main.postDelayed({ screen.root.scrollTo(0, px(d)) }, t * 600L)
         }
         setContentView(root)
         panes.record(root, mapOf("gauge" to gauge, "power" to power) + (words?.let { mapOf("words" to it) } ?: emptyMap()))
