@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         if (panes.wide) {
             panes.lead.addView(gauge, LinearLayout.LayoutParams(-1, 0, 1f))
             panes.lead.addView(power, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-            words?.let { screen.add(it.apply { layoutParams = LinearLayout.LayoutParams(-1, px(360)) }, px(10)) }
+            words?.let { screen.add(it, px(10)) }
         } else {
             screen.add(gauge.apply { layoutParams = LinearLayout.LayoutParams(-1, px(300)) }, px(6))
             screen.add(power, px(14))
@@ -164,7 +164,8 @@ class MainActivity : Activity() {
 
         // ---- How it works (30 Nov 2026): folded, first under the gauge. It used to sit at the foot
         // inside the doctrine card; the doctrine itself now lives on the studio's site only.
-        screen.add(howItWorks("The figures, the mark and the lamp", NOTES), px(22))
+        val how = howItWorks("The figures, the mark and the lamp", NOTES) as com.cerniera.kit.Fold
+        screen.add(how, px(22))
 
         // ---- The meter: only says something when readings are not arriving (the Giulietta principle)
         val taskbar = runCatching { packageManager.getPackageInfo(TASKBAR, 0) }.isSuccess
@@ -258,6 +259,11 @@ class MainActivity : Activity() {
         screen.add(text("Version " + runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?"), 12f, Kit.MUTED).apply { setPadding(px(4), px(16), 0, px(24)) })
 
         val root = panes.build()
+        // Test only: the emulator's own launcher can swallow swipes, so the walk asks for a place down the page
+        if (debuggable()) intent?.getIntExtra("down", -1)?.takeIf { it >= 0 }?.let { d ->
+            if (intent.getBooleanExtra("open", false)) how.body.visibility = View.VISIBLE
+            main.postDelayed({ screen.root.scrollTo(0, px(d)) }, 1200)
+        }
         setContentView(root)
         panes.record(root, mapOf("gauge" to gauge, "power" to power) + (words?.let { mapOf("words" to it) } ?: emptyMap()))
     }

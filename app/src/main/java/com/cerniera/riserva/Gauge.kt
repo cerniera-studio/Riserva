@@ -517,11 +517,12 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
             "Charging, ${it.level.toInt()} percent. Main screen ${f.figure()}, ${f.put(::clock)}. ${f.enough(::clock)}. Cover screen ${hm(it.hoursCover)}".replace(" · ", ", ") } ?: "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" +
             (it.finish?.words(::clock)?.let { s -> ". ${s.replace(" · ", ", ")}" } ?: "") + (it.heavy?.let { pc -> ", ${pc.words().replace(" · ", ", ")}" } ?: "") + if (it.reserve) ", reserve" else "" }; invalidate() }
 
-    // Given a height by its pane, it takes it; in the cover's single column it asks for 300 dp
+    // Given a height by its pane, it takes it; in the cover's single column it asks for up to 300 dp. The words
+    // alone ask for up to 360: they scroll with the page, which gives no height of its own
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
         val height = if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h)
-            else minOf((300 * resources.displayMetrics.density).toInt(), width / 2).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
+            else (if (part == Gauge.Part.WORDS) minOf((360 * resources.displayMetrics.density).toInt(), width * 9 / 10) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
         setMeasuredDimension(width, height)
     }
 
