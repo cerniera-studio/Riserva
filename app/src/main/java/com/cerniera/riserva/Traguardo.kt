@@ -32,7 +32,8 @@ data class Finish(
     /** The widget's label, fullest first. */
     fun labels(clock: (Long) -> String): List<String> {
         val a = arrival ?: return emptyList()
-        return listOf(if (a.emptyAt != null) "Riserva · empty by ${clock(a.emptyAt)}" else "Riserva · ${a.level.toInt()}% by ${clock(next!!)}")
+        val say = if (a.emptyAt != null) "empty by ${clock(a.emptyAt)}" else "${a.level.toInt()}% by ${clock(next!!)}"
+        return listOf("Riserva · $say", say.replaceFirstChar { it.uppercase() })
     }
 }
 

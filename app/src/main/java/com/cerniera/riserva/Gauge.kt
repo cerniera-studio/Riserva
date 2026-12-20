@@ -48,11 +48,11 @@ object Gauge {
             val small = small(c, big).coerceAtMost(big * 0.45f)
             // The tank lies just under the figures and their lines, never stranded at the foot of a tall box
             val lines = (if (e.finish?.words(::clock) != null) 1 else 0) + (if (e.heavy != null) 1 else 0)
-            val tankTop = minOf(h - tankH, top + big * 1.5f + small * (if (lines == 2) 3.7f else 2.2f))
+            val tankTop = minOf(h - tankH, top + big * 1.68f + small * (if (lines == 2) 3.8f else 2.3f))
             tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink)
             figure(c, cv, 0f, top, "MAIN", e.hoursMain, e.learnedMain, big, ink, muted)
             figure(c, cv, w * 0.42f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted)
-            said(c, cv, 0f, top + big * 1.5f, w, small, e, ink, muted, flow.said)
+            said(c, cv, 0f, top + big * 1.68f, w, small, e, ink, muted, flow.said)
             // The lamp sits at the far end, above the tank's F
             lamp(c, cv, w * 0.82f, top + big * 0.25f, big * 0.8f, e, ink, muted, compact = true)
         }
@@ -87,11 +87,12 @@ object Gauge {
 
     /** At rest on the main screen, the words across the crease from the tank: figures, sentence, lamp. */
     fun resting(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow) {
-        val big = minOf(h * 0.17f, w * 0.26f)
+        val big = minOf(h * 0.19f, w * 0.26f)
         var y = figure(c, cv, 0f, 0f, "MAIN SCREEN", e.hoursMain, e.learnedMain, big, ink, muted)
         y = figure(c, cv, 0f, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
         y = said(c, cv, 0f, y + big * 0.42f, w, small(c, big), e, ink, muted, flow.said)
-        lamp(c, cv, 0f, y + big * 0.45f, big * 0.9f, e, ink, muted)
+        // The tank names its own level, so the lamp has words only when it is lit
+        lamp(c, cv, big * 0.1f, y + big * 0.45f, big * 0.8f, e, ink, muted, compact = !e.reserve)
     }
 
     /** Which of the gauge a view draws: all of it, or on the main screen the tank and the words apart. */
@@ -361,7 +362,7 @@ object Gauge {
         } else p.color = withAlpha(ink, 0.12f)
         cv.drawRoundRect(r, lh / 2, lh / 2, p)
         if (compact) return
-        p.typeface = Kit.sans(c, 450); p.textSize = size * 0.22f; p.textAlign = Paint.Align.LEFT
+        p.typeface = Kit.sans(c, 450); p.textSize = (size * 0.22f).coerceAtLeast(12f * c.resources.displayMetrics.density); p.textAlign = Paint.Align.LEFT
         p.color = if (e.reserve) ink else muted
         val words = when {
             e.charging -> "Charging · ${e.level.toInt()}%"
@@ -387,7 +388,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     // Andatura: on a heavy day the label carries the pace, as fully as the width allows
     val eyebrow = when {
         // Traguardo: lit, the label says why where it fits
-        e.reserve -> e.finish?.labels(::clock)?.firstOrNull { l -> G.label(c, k, 0).measureText(l.uppercase()) <= w - 2 * pad } ?: "Riserva · reserve"
+        e.reserve -> e.finish?.labels(::clock)?.firstOrNull { l -> G.label(c, k, 0).measureText(l.uppercase()) <= w - 2 * pad } ?: "Reserve"
         // Rifornimento: on the charger the label carries the hours put back and when there's enough
         e.fill != null -> G.label(c, k, 0).let { lp -> e.fill.labels(::clock).let { l -> l.firstOrNull { lp.measureText(it.uppercase()) <= w - 2 * pad } ?: "Riserva" } }
         else -> e.heavy?.let { pc ->
@@ -448,7 +449,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         typeface = if (known) Kit.display(c) else Kit.sans(c, 600); color = s.ink(x, y) }
     val lp0 = G.label(c, k, 0)
     val withLabels = colW >= 60f && cell >= 40f * k
-    val labelH = if (withLabels) G.cap(lp0) + 8f * k else 0f
+    val labelH = if (withLabels) G.cap(lp0) + 16f * k else 0f  // 8 under the label, 8 clear above it
     var size = 140f * k
     for ((_, hours) in items) {
         val text = if (hours != null) hm(hours) else "Learning"

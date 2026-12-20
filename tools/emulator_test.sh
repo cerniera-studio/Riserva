@@ -63,10 +63,13 @@ done
 
 bash tools/shapes.sh
 
-# The settings' words, on the cover (20 Dec 2026)
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok >/dev/null; sleep 4
-tap_text "How it works"; sleep 2; shot words-how
-for n in 1 2 3; do adb shell input swipe 540 1900 540 600 300; sleep 1; shot words-$n; done
+# The settings' words, on the cover at its own size (20 Dec 2026)
+adb shell wm size 823x1920; adb shell wm density 320; sleep 3
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok >/dev/null; sleep 5
+for n in 1 2 3 4; do adb shell input swipe 400 1600 400 700 600; sleep 2; shot words-$n; done
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok >/dev/null; sleep 5
+tap_text "How it works"; sleep 2; adb shell input swipe 400 1400 400 700 600; sleep 2; shot words-how
+adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The real thing: the plug goes in while Riserva is open, and out again
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4

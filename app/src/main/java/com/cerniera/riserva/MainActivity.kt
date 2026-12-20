@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         if (panes.wide) {
             panes.lead.addView(gauge, LinearLayout.LayoutParams(-1, 0, 1f))
             panes.lead.addView(power, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-            words?.let { screen.add(it.apply { layoutParams = LinearLayout.LayoutParams(-1, px(320)) }, px(10)) }
+            words?.let { screen.add(it.apply { layoutParams = LinearLayout.LayoutParams(-1, px(360)) }, px(10)) }
         } else {
             screen.add(gauge.apply { layoutParams = LinearLayout.LayoutParams(-1, px(300)) }, px(6))
             screen.add(power, px(14))
