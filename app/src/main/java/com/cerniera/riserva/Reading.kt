@@ -78,14 +78,26 @@ object Reserve {
         if (!e.reserve) { nm.cancel(ID); return }
         if (!Prefs.tell(c)) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reserve lamp", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "When the main screen has little time left"
+            description = "When you may run out before your usual charge"
         })
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val cover = e.hoursCover?.let { " Folded, about ${hm(it)} on the cover." } ?: ""
-        // Andatura: lit early by a heavy day's pace, it says so, beside the usual
+        // Traguardo: what will happen, then what to do about it. Andatura's pace only where there's no forecast
+        val next = e.finish?.next?.let(::clock)
+        val a = e.finish?.arrival?.takeIf { it.level < Traguardo.CLEAR }
         val pace = e.heavy?.takeIf { e.reserveByPace }
-        val title = if (pace != null) "Riserva: about ${hm(pace.hoursNow)} at this pace" else "Riserva: about ${hm(e.hoursMain)} on the main screen"
-        val words = (if (pace != null) "Faster than usual today (about ${hm(pace.hoursUsual)} at your usual pace). " else "") + "Stay folded to stretch it.$cover"
+        val title = when {
+            a?.emptyAt != null -> "Riserva: empty by ${clock(a.emptyAt)}"
+            a != null -> "Riserva: ${a.level.toInt()}% left by $next"
+            e.level < Traguardo.LOW -> "Riserva: ${e.level.toInt()}% left"
+            pace != null -> "Riserva: about ${hm(pace.hoursNow)} left at this pace"
+            else -> "Riserva: about ${hm(e.hoursMain)} left on the main screen"
+        }
+        val words = when {
+            a?.folded != null && a.folded >= Traguardo.LOW -> "Stay folded to reach $next, your usual charge, with ${a.folded.toInt()}%."
+            a != null -> "Charge before $next, your usual time."
+            next != null && e.finish?.due == false -> "Your usual charge is at $next."
+            else -> "Stay folded to save battery." + (e.hoursCover?.let { " About ${hm(it)} left on the cover." } ?: "")
+        }
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(Kit.Fixed.ROSSO)

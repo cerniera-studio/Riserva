@@ -37,10 +37,19 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] A quiet notice once there's enough, gone when you unplug
 - [ ] With battery protection on, after three full charges the tank closes off at the level it stops at
 
+## Traguardo: your usual charge
+
+- [ ] Settings, Reserve lamp: Usual charge times shows the times you really charge
+- [ ] The line under the figures gives what will be left by the next one, and it is within a few percent when you get there
+- [ ] The mark on the tank matches the line
+- [ ] Main screen: the tank stands one side of the crease, the figures and the line on the other
+- [ ] The lamp stays dark on an ordinary evening, and lights when you would run out first
+- [ ] The widget's label reads "Riserva · …% by …"
+
 ## Andatura: the pace
 
 - [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"
 - [ ] On an ordinary day there's no pace line
-- [ ] Settings, What each screen costs: Today's pace, with the usual rate at this time
+- [ ] Battery use: Last 90 minutes, with the usual rate at this time
 - [ ] The widget's label carries the pace on a heavy day, or reads "Riserva · quick pace" when narrow
 - [ ] On a heavy day the reserve lamp lights by the pace, and the notice says "at this pace"

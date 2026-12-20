@@ -53,7 +53,24 @@ for kind in filling done short; do
   done
 done
 
+# Traguardo (20 Dec 2026): the widget at every size, reaching the next usual charge and running out first
+for kind in ok low heavy; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es traguardo $kind >/dev/null; sleep 5
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120; do
+    adb exec-out run-as $PKG cat files/$f.png > "shot-line-$kind-$f.png" 2>/dev/null
+  done
+done
+
 bash tools/shapes.sh
+
+# The settings' words, on the cover at its own size (20 Dec 2026)
+adb shell wm size 823x1920; adb shell wm density 320; sleep 3
+for d in 500 1100 1700; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down $d >/dev/null; sleep 5; shot words-$d
+done
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down 330 --ez open true >/dev/null; sleep 5; shot words-how
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --ei down 900 >/dev/null; sleep 5; shot words-charging
+adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The real thing: the plug goes in while Riserva is open, and out again
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
