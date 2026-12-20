@@ -85,11 +85,11 @@ object Enough {
         Prefs.setToldEnough(c, true)
         if (!Prefs.tellEnough(c)) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Enough for the day", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "On the charger, when the main screen has enough for your usual day"
+            description = "While charging, when there is enough for your usual use"
         })
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val what = if (f.chosen) "the ${hm(f.need)} you chose" else "your usual day (${hm(f.need)})"
-        val words = "About ${hm(e.hoursMain)} on the main screen, ${f.figure()} put back${f.since?.let { " since ${clock(it)}" } ?: ""}."
+        val what = if (f.chosen) "the ${hm(f.need)} you chose" else "your usual ${hm(f.need)}"
+        val words = "About ${hm(e.hoursMain)} left on the main screen."
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(Kit.Fixed.CHAMPAGNE)

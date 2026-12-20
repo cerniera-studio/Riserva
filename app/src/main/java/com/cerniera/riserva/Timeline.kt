@@ -53,7 +53,7 @@ class TimelineView(c: Context) : View(c) {
         cv.drawRect(x(now) - context.px(0.75f), padT, x(now) + context.px(0.75f), y(0), p)
         if (samples.size < 2) {
             p.textAlign = Paint.Align.CENTER; p.color = Kit.MUTED; p.textSize = context.px(13).toFloat()
-            cv.drawText("Today's readings will draw here", width / 2f, padT + h / 2f, p)
+            cv.drawText("Nothing yet today", width / 2f, padT + h / 2f, p)
             return
         }
         p.style = Paint.Style.STROKE

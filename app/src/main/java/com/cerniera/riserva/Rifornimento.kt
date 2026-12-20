@@ -37,16 +37,16 @@ data class Fill(
     /** The main figure: "+2 h 50", or the charge itself while the rate is being learned. */
     fun figure() = back?.let { "+" + hm(it) } ?: "+${(level - from).coerceAtLeast(0f).toInt()}%"
 
-    /** Beneath it: "unfolded since 14:05 · 5 h 10 now". */
+    /** Beneath it: "added since 14:05 · 5 h 10 in total". */
     fun put(clock: (Long) -> String): String {
-        val a = (if (perHour != null) "unfolded" else "put back") + (since?.let { " since ${clock(it)}" } ?: " this charge")
-        return perHour?.let { "$a · ${hm(level / it)} now" } ?: a
+        val a = "added" + (since?.let { " since ${clock(it)}" } ?: " this charge")
+        return perHour?.let { "$a · ${hm(level / it)} in total" } ?: a
     }
 
     /** The answer: "Enough by 15:40 · your usual 5 h 30". */
     fun enough(clock: (Long) -> String): String {
-        if (perHour == null) return "Learning the main screen's rate"
-        val n = need ?: return "Learning your usual day"
+        if (perHour == null) return "Learning how much you use"
+        val n = need ?: return "Learning how much you use"
         val what = if (chosen) "the ${hm(n)} you chose" else "your usual ${hm(n)}"
         return when {
             done -> "Enough now · $what"

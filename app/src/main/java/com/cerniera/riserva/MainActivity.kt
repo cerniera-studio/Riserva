@@ -37,10 +37,14 @@ class MainActivity : Activity() {
     private var filling = false
     private val plug = object : android.content.BroadcastReceiver() {
         // The plug going in or out while Riserva is open changes the gauge there and then
-        override fun onReceive(c: android.content.Context, i: Intent) { if (demo == null && Sample.plugged(this@MainActivity) != filling) read() }
+        override fun onReceive(c: android.content.Context, i: Intent) { if (demo == null && line == null && Sample.plugged(this@MainActivity) != filling) read() }
     }
     /** Test only: a made-up charge, so every shape can be photographed (`--es rifornimento filling|done|short`). */
     private var demo: String? = null
+    /** Test only: a made-up forecast off the charger (`--es traguardo ok|low|heavy|learning|due`). */
+    private var line: String? = null
+    /** The sentence settles in once, as Riserva opens, not each time the page is drawn again. */
+    private var settled = false
     private val tick = object : Runnable {
         // Each minute the figures follow the charge; nothing else moves, so nothing scrolls away
         override fun run() {
@@ -55,7 +59,7 @@ class MainActivity : Activity() {
         if (Crash.show(this, "Riserva")) return
         Kit.follow(this)
         GaugeWidget.measured(this, intent)
-        if (debuggable()) demo = intent?.getStringExtra("rifornimento")
+        if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo") }
         // Test only (22 Nov 2026): the widget at the family's size matrix and the picker's preview, as files
         if (intent?.getBooleanExtra("matrix", false) == true && debuggable()) {
             val e = look()
@@ -81,8 +85,11 @@ class MainActivity : Activity() {
         GaugeWidget.measured(this, i)
     }
 
+    private var resumed = false
+
     override fun onResume() {
         super.onResume()
+        resumed = true
         // A reading of its own on opening, so the figures start from this minute
         read()
         registerReceiver(plug, android.content.IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_BATTERY_CHANGED) })
@@ -94,7 +101,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onPause() { super.onPause(); main.removeCallbacks(tick); runCatching { unregisterReceiver(plug) } }
+    override fun onPause() { super.onPause(); resumed = false; settled = false; main.removeCallbacks(tick); runCatching { unregisterReceiver(plug) } }
 
     /** Takes a reading, brings the widget and the notices up to date, and draws the page again. */
     private fun read() {
@@ -107,8 +114,16 @@ class MainActivity : Activity() {
 
     private fun look(): Estimate {
         val e = Model.estimate(this, Sample.now(this, seat()))
-        val kind = demo ?: return e
         val now = System.currentTimeMillis()
+        line?.let { k ->
+            val at = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val level = when (k) { "low" -> 45f; "due" -> 31f; else -> 64f }
+            val arrival = when (k) { "ok" -> Arrival(22f, null, 40f); "heavy" -> Arrival(14f, null, 30f); "low" -> Arrival(0f, at - 110 * 60_000L, 18f); else -> null }
+            return e.copy(level = level, charging = false, main = Rate(11f, 20f), cover = Rate(4f, 20f), fill = null, usualDay = 5.5f,
+                pace = if (k == "heavy") Pace(21f, 9f, level) else null, wasLit = false,
+                finish = if (k == "learning") Finish(emptyList(), null, null, false, true) else Finish(listOf(0, 720), at, arrival, k == "due", false))
+        }
+        val kind = demo ?: return e
         val rate = Rate(11f, 20f); val need = 5.5f
         val level = when (kind) { "done" -> 68f; "short" -> 62f; else -> 47f }
         val f = Fill(now - 40 * 60_000L, 24f, level, rate.perHour, if (kind == "short") 8f else need, kind == "short", if (kind == "short") 80f else 100f,
@@ -128,11 +143,13 @@ class MainActivity : Activity() {
         val panes = Panes(this, screen)
 
         // ---- The gauge: first in every shape
-        // Rifornimento: on the charger the main screen gives the tank one side of the crease and the words the other
-        val apart = filling && panes.wide && seat() == Seat.MAIN
-        val gauge = GaugeView(this, if (apart) Gauge.Part.TANK else Gauge.Part.ALL).apply { estimate = est }
+        // The main screen gives the tank one side of the crease and the words the other, on the charger
+        // (Rifornimento) and off it (Traguardo), so plugging in never moves them
+        val apart = panes.wide && seat() == Seat.MAIN
+        val settle = resumed && !settled; if (resumed) settled = true
+        val gauge = GaugeView(this, if (apart) Gauge.Part.TANK else Gauge.Part.ALL, settle).apply { estimate = est }
         this.gauge = gauge
-        words = if (apart) GaugeView(this, Gauge.Part.WORDS).apply { estimate = est } else null
+        words = if (apart) GaugeView(this, Gauge.Part.WORDS, settle).apply { estimate = est } else null
         val power = primary(if (est.reserve) "Power saving  ›" else "Power saving", filled = est.reserve) {
             runCatching { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }
         }
@@ -147,7 +164,7 @@ class MainActivity : Activity() {
 
         // ---- How it works (30 Nov 2026): folded, first under the gauge. It used to sit at the foot
         // inside the doctrine card; the doctrine itself now lives on the studio's site only.
-        screen.add(howItWorks("The two readings, the lamp and how it learns", NOTES), px(22))
+        screen.add(howItWorks("The figures, the mark and the lamp", NOTES), px(22))
 
         // ---- The meter: only says something when readings are not arriving (the Giulietta principle)
         val taskbar = runCatching { packageManager.getPackageInfo(TASKBAR, 0) }.isSuccess
@@ -157,8 +174,8 @@ class MainActivity : Activity() {
             screen.section("Readings", Tier.ACCESS)
             screen.add(Card(this).apply {
                 row(Row(this@MainActivity, if (!taskbar) "Fold Taskbar is needed" else "No readings from Fold Taskbar",
-                    if (!taskbar) "Riserva learns from Fold Taskbar, which is always running and can see which screen is on. Install it and keep it switched on."
-                    else "Update Fold Taskbar, keep it switched on, and check Read the battery for Riserva in its settings. Until readings arrive, Riserva only learns while it is open.",
+                    if (!taskbar) "It tells Riserva which screen is on. Install it and keep it switched on."
+                    else "Check that Fold Taskbar is on, and that Read the battery for Riserva is on in its settings. Until then, Riserva only learns while it is open.",
                     if (taskbar) endValue("Open  ›", Kit.CHAMPAGNE) else null) {
                     packageManager.getLaunchIntentForPackage(TASKBAR)?.let { startActivity(it) }
                 })
@@ -167,7 +184,7 @@ class MainActivity : Activity() {
 
         // ---- Today. On the charger it and the rates step back behind one folded row, so the tank, the
         // hours put back and the time stand alone; off it they are in the open as before
-        val back = if (filling) com.cerniera.kit.Fold(this, "Today and the rates", "The charge so far, and what each screen costs") else null
+        val back = if (filling) com.cerniera.kit.Fold(this, "Today and battery use", "The charge so far, and what each screen uses") else null
         fun part(title: String, v: View) {
             if (back == null) { screen.section(title, Tier.APP); screen.add(v) }
             else {
@@ -183,34 +200,33 @@ class MainActivity : Activity() {
         })
 
         // ---- What each screen costs
-        part("What each screen costs", Card(this).apply {
+        part("Battery use", Card(this).apply {
             fun rate(seat: Seat, r: Rate?, learned: Float) = row(Row(this@MainActivity, seat.label,
-                if (r == null) "Still learning: ${hm(learned)} of use seen" else "Learned from ${hm(r.hours)} over the last week",
+                if (r == null) "Learning: ${hm(learned)} of use so far" else "From ${hm(r.hours)} of use in the last week",
                 endValue(r?.let { "%.1f%% an hour".format(it.perHour) } ?: "—", if (r == null) Kit.MUTED else Kit.INK)))
             rate(Seat.MAIN, est.main, est.learnedMain)
             rate(Seat.COVER, est.cover, est.learnedCover)
             rate(Seat.OFF, est.off, 0f)
             // Andatura (10 Dec 2026): every screen together, the last ninety minutes beside the same time on other days
             est.pace?.let { pc ->
-                row(Row(this@MainActivity, "Today's pace", "The last ninety minutes, every screen together. Usually %.1f%% an hour at this time".format(pc.usual),
+                row(Row(this@MainActivity, "Last 90 minutes", "All screens together. Usually %.1f%% an hour at this time".format(pc.usual),
                     endValue("%.1f%% an hour".format(pc.now), if (pc.heavy) Gauge.AMBER else Kit.INK)))
             }
         })
         val ratio = if (est.main != null && est.cover != null) est.main.perHour / est.cover.perHour else null
-        if (ratio != null) text("An hour unfolded costs about %.1f hours on the cover.".format(ratio), 13.5f, Kit.MUTED).apply { setPadding(px(4), px(10), px(4), 0) }
+        if (ratio != null) text("One hour on the main screen uses as much as %.1f hours on the cover.".format(ratio), 13.5f, Kit.MUTED).apply { setPadding(px(4), px(10), px(4), 0) }
             .let { if (back == null) screen.add(it) else back.body.addView(it) }
 
         // ---- Enough for (Rifornimento, 18 Dec 2026)
-        screen.section("Enough for", Tier.APP)
-        screen.add(text("On the charger, the gauge gives the time the main screen will have enough. " +
-            (est.usualDay?.let { "Your usual day is ${hm(it)} unfolded between one charge and the next, the middle of the last seven days." }
-                ?: "Your usual day is still being learned: it needs three days from one charge to the next."), 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        screen.section("Enough charge", Tier.APP)
+        screen.add(text("While charging, Riserva says when you'll have enough main-screen time. " +
+            (est.usualDay?.let { "You usually use ${hm(it)} between charges." } ?: "It is still learning how much you usually use."), 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
         val enough = Prefs.ENOUGH_CHOICES
         screen.add(Segmented(this, enough.map { it?.let { h -> "${h.toInt()} h" } ?: "Usual" }, enough.indexOf(Prefs.enoughHours(this)).coerceAtLeast(0)) {
             Prefs.setEnoughHours(this, enough[it]); read()
         })
         screen.add(Card(this).apply {
-            row(Row(this@MainActivity, "Tell me when there's enough", "A quiet notification, once a charge, withdrawn when you unplug",
+            row(Row(this@MainActivity, "Tell me when there's enough", "One quiet notification per charge",
                 Toggle(this@MainActivity, Prefs.tellEnough(this@MainActivity)) { on ->
                     Prefs.setTellEnough(this@MainActivity, on)
                     if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -221,18 +237,22 @@ class MainActivity : Activity() {
         // ---- The reserve lamp
         screen.section("Reserve lamp", Tier.APP)
         val choices = Prefs.RESERVE_CHOICES
-        screen.add(text("Lights when the main screen has less than this left, or on a heavy day, less than this at the pace you're keeping", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        screen.add(text("Lights when you won't reach your next usual charge with 10% left. If there's no forecast, it lights when the main screen has less than:", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
         screen.add(Segmented(this, choices.map { "${it.toInt()} h" }, choices.indexOf(Prefs.reserveHours(this)).coerceAtLeast(0)) {
             Prefs.setReserveHours(this, choices[it]); render()
         })
         screen.add(Card(this).apply {
-            row(Row(this@MainActivity, "Tell me when it lights", "A quiet notification as the lamp lights, withdrawn when it goes out. Fold Taskbar's Spia shows it as a champagne lamp",
+            row(Row(this@MainActivity, "Tell me when it lights", "A quiet notification, which also lights Spia in Fold Taskbar",
                 Toggle(this@MainActivity, Prefs.tell(this@MainActivity)) { on ->
                     Prefs.setTell(this@MainActivity, on)
                     if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                 }))
-            row(Row(this@MainActivity, "Forget the readings", "Start learning again from now", endValue("Forget  ›", Kit.CHAMPAGNE)) { forget() })
+            est.finish?.let { f ->
+                row(Row(this@MainActivity, "Usual charge times", when { f.times.isNotEmpty() -> "Learned from the last seven days"; f.learning -> "Needs charges on three days at about the same time"; else -> "No regular times in the last seven days" },
+                    endValue(if (f.times.isEmpty()) "—" else f.times.joinToString(" and ") { "%02d:%02d".format(it / 60, it % 60) }, if (f.times.isEmpty()) Kit.MUTED else Kit.INK)))
+            }
+            row(Row(this@MainActivity, "Forget the readings", "Start learning again", endValue("Forget  ›", Kit.CHAMPAGNE)) { forget() })
         }, px(14))
 
         screen.add(text("Version " + runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?"), 12f, Kit.MUTED).apply { setPadding(px(4), px(16), 0, px(24)) })
@@ -255,19 +275,19 @@ class MainActivity : Activity() {
         Sheet.show(this, "Forget the readings", action = "Forget" to { sheet ->
             Store.forget(this); Prefs.setLit(this, false); sheet.dismiss(); render()
         }) { sheet ->
-            sheet.body.addView(text("Riserva keeps two weeks of readings on this phone and learns each screen's rate from the last seven days. Forgetting them starts again from now; the figures return after about twenty minutes of use on each screen.", 14f, Kit.MUTED))
+            sheet.body.addView(text("This deletes the last two weeks of readings. The figures return after about 20 minutes on each screen. Your usual charge times take at least three days.", 14f, Kit.MUTED))
         }
     }
 
     companion object {
         const val TASKBAR = "com.fergusonconsultancy.foldtaskbar"
         val NOTES = listOf(
-            "One tank, two readings" to "The main screen's hours and the cover's are the same charge read at two rates, so spending either lowers both, as a trip computer's range falls whichever road you take.",
-            "At rest" to "Nothing but the two figures and the lamp at rest. Rates, today's line and the settings wait beside or below the gauge.",
-            "The reserve lamp" to "The reserve lamp is dark most days. The readings card appears only when readings stop arriving.",
-            "The pace" to "On a heavy day, when the tank has fallen at least a third faster than usual over the last ninety minutes, an amber line under the figures gives the hours left at this pace beside the hours at your usual one. Usual means the same time of day over the last week, every screen together. The reserve lamp then lights by whichever runs out first, so it lights in time.",
-            "On the charger" to "The main figure becomes the hours put back since the plug went in, and the line beneath gives the time there will be enough for your usual day: the main-screen hours you usually use between one charge and the next. The mark on the tank's wall is that level. The time comes from how fast this charge is going, or Android's own estimate in the first few minutes. If your last three charges all stopped at the same level, as One UI's battery protection does, Riserva takes that as the top of the tank.",
-            "How it learns" to "Fold Taskbar is always running, so it notes which screen is on, the charge and the current at every change and every five minutes, and hands each reading to Riserva. The charge lost between two readings belongs to the screen that was on. Charging is left out, and each day counts half as much as one three and a half days newer.",
+            "Two figures, one battery" to "Each figure is how long the charge would last on that screen alone. Using either screen lowers both.",
+            "Your usual charge" to "Riserva learns the times you usually charge from the last seven days. There can be more than one, and it looks ahead to the next. The mark on the tank is what will be left by then.",
+            "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%.",
+            "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",
+            "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough for your usual use between charges.",
+            "How it learns" to "Fold Taskbar tells Riserva which screen is on and the battery level. Recent days count most. Everything stays on this phone.",
         )
     }
 }

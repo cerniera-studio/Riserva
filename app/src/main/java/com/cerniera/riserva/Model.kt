@@ -88,17 +88,27 @@ data class Estimate(
     val fill: Fill? = null,
     /** Main-screen hours of a usual day, once three have been seen. */
     val usualDay: Float? = null,
+    /** Traguardo (20 Dec 2026): the next usual charge and what will be left by then. */
+    val finish: Finish? = null,
+    /** Whether the lamp was lit at the last reading, so it doesn't flicker at the edge. */
+    val wasLit: Boolean = false,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
     /** The pace, only on a heavy day: most days the gauge says nothing about it. */
     val heavy get() = pace?.takeIf { !charging && it.heavy }
     /**
-     * The reserve lamp: on battery, with less than the chosen hours left on the main screen, or
-     * (Andatura) less than that left at the pace being kept on a heavy day, so it lights in time.
+     * The reserve lamp (Traguardo, 20 Dec 2026): lit when the next usual charge won't be reached with a
+     * tenth of the tank left, and always under a tenth. Until there is a forecast it keeps the older rule:
+     * less than the chosen hours on the main screen, or at the pace being kept on a heavy day.
      */
-    val reserve get() = !charging && minOf(hoursMain ?: Float.MAX_VALUE, heavy?.hoursNow ?: Float.MAX_VALUE) < reserveAt
-    /** Lit by the pace rather than the main screen's usual rate: the notice says so. */
+    val reserve get() = !charging && when {
+        level < Traguardo.LOW -> true
+        finish?.arrival != null -> finish.arrival.level < (if (wasLit) Traguardo.CLEAR else Traguardo.LOW)
+        finish?.due == true -> false
+        else -> minOf(hoursMain ?: Float.MAX_VALUE, heavy?.hoursNow ?: Float.MAX_VALUE) < reserveAt
+    }
+    /** With no forecast, lit by the pace rather than the main screen's usual rate: the notice says so. */
     val reserveByPace get() = reserve && heavy?.let { it.hoursNow < (hoursMain ?: Float.MAX_VALUE) } == true
 }
 
@@ -148,14 +158,16 @@ object Model {
             return Rate((drop[i] / hours[i]).toFloat().coerceAtLeast(0.05f), raw[i].toFloat())
         }
         val level = pct(now, cap).toFloat().coerceIn(0f, 100f)
-        val main = rate(Seat.MAIN, LEARN_ON)
+        val main = rate(Seat.MAIN, LEARN_ON); val cover = rate(Seat.COVER, LEARN_ON); val off = rate(Seat.OFF, LEARN_OFF)
+        val pace = Andatura.of(all, now, cap, level)
         val usual = Rifornimento.usualDay(all, now.t, cap)
         val remaining = if (now.charging) runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrNull() else null
         return Estimate(level, now.charging,
-            main, rate(Seat.COVER, LEARN_ON), rate(Seat.OFF, LEARN_OFF),
+            main, cover, off,
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
-            Prefs.lastMeter(c).takeIf { it > 0 }, Andatura.of(all, now, cap, level),
-            Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining), usual)
+            Prefs.lastMeter(c).takeIf { it > 0 }, pace,
+            Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining), usual,
+            Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour), Prefs.lit(c))
     }
 
     /** Today's readings, for the timeline: midnight to now. */

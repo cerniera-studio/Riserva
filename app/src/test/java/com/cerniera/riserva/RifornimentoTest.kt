@@ -48,7 +48,7 @@ class RifornimentoTest {
         val r = listOf(s(t0 - min, Seat.MAIN, 30, false)) + (0..20 step 5).map { s(t0 + it * min, Seat.OFF, 30 + it, true) }
         val f = Rifornimento.of(r, s(t0 + 20 * min, Seat.OFF, 50, true), null, 50f, 10f, 7f, null, null)!!
         assertEquals("+2 h 00", f.figure())
-        assertEquals("unfolded since 0 · 5 h 00 now", f.put(clock))
+        assertEquals("added since 0 · 5 h 00 in total", f.put(clock))
         // A point a minute, steady to 75%: 70% in another twenty minutes
         assertEquals("Enough by 40 · your usual 7 h 00", f.enough(clock))
         assertEquals("Riserva · +2 h 00 · enough by 40", f.labels(clock).first())
@@ -70,7 +70,7 @@ class RifornimentoTest {
         assertTrue(at(72, 20f, 7f).short)
         assertEquals("Full · short of your usual 7 h 00", at(100, 20f, 7f).enough(clock))
         assertEquals("+12%", at(72, null, 7f).figure())
-        assertEquals("Learning your usual day", at(72, 10f, null).enough(clock))
+        assertEquals("Learning how much you use", at(72, 10f, null).enough(clock))
         assertNull(Rifornimento.of(r, s(t0 + 9 * min, Seat.OFF, 60, false), null, 60f, 10f, 7f, null, null))
     }
 
