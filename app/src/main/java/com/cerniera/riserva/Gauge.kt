@@ -523,6 +523,7 @@ private fun Gauge.sliver(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e:
     // The foot: what the gauge has to say, whole or not at all, over the charge itself
     var foot = h - pad
     val says = (if (e.fill != null) e.fill.labels(::clock) else e.finish?.labels(::clock)).orEmpty()
+        .map { it.removePrefix("Riserva · ").replaceFirstChar { ch -> ch.uppercase() } }  // The name is already at the head
     if (h >= 300f) {
         val sp = G.paint(c, 10.5f, if (e.reserve) s.ink(cx, foot - 10f) else s.muted(cx, foot - 10f), if (e.reserve) 600 else 500)
         says.firstOrNull { G.fitsWhole(it, sp, iw, 4) }?.let { t ->
