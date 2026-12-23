@@ -10,10 +10,10 @@ import android.graphics.Shader
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.LinearLayout
-import com.cerniera.kit.Card
 import com.cerniera.kit.Kit
 import com.cerniera.kit.pressable
 import com.cerniera.kit.px
+import com.cerniera.kit.rounded
 import com.cerniera.kit.text
 import com.cerniera.kit.withAlpha
 
@@ -37,11 +37,15 @@ object AppNames {
  * screen's usual cut across all of them as one line. A row under the finger runs the big tank down to
  * where that app would leave it.
  */
-class AppList(c: Context, private val touched: (AppUse?) -> Unit) : Card(c) {
+class AppList(c: Context, private val touched: (AppUse?) -> Unit) : LinearLayout(c) {
     private val rows = ArrayList<Line>()
     private var chosen: String? = null
 
     init {
+        // A Kit card's own surface
+        orientation = VERTICAL
+        background = rounded(Kit.SURFACE, c.px(22).toFloat(), Kit.HAIRLINE, c.px(1))
+        clipToOutline = true
         addView(c.text("How long each app would last", 16f, Kit.INK, 450).apply { setPadding(c.px(18), c.px(16), c.px(18), 0) })
         addView(c.text("On the main screen, from the charge you have now", 13f, Kit.MUTED).apply { setPadding(c.px(18), c.px(3), c.px(18), c.px(6)) })
     }
@@ -52,8 +56,8 @@ class AppList(c: Context, private val touched: (AppUse?) -> Unit) : Card(c) {
         val list = Consumo.rows(e.apps)
         if (rows.map { it.use.app } != list.map { it.app }) {
             rows.forEach(::removeView); removeView(foot); rows.clear()
-            list.forEach { u -> rows += Line(u).also { addView(it, LayoutParams(-1, -2)) } }
-            addView(foot, LayoutParams(-1, -2))
+            list.forEach { u -> rows += Line(u).also { addView(it, LinearLayout.LayoutParams(-1, -2)) } }
+            addView(foot, LinearLayout.LayoutParams(-1, -2))
         }
         val hours = list.map { e.level / it.perHour!! }
         val most = maxOf(hours.maxOrNull() ?: 1f, e.hoursMain ?: 0f)
