@@ -14,9 +14,10 @@ adb logcat -c
 # The meter's readings, as Fold Taskbar sends them: every five minutes, 10%/h unfolded, 4%/h on
 # the cover, 0.6%/h asleep (charge counter left at 0, so Riserva works from the percentage)
 now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
+QUIET=
 send() {  # minutes-ago state level [app]
   adb shell am broadcast -n $PKG/.Reading -a com.cerniera.riserva.READING \
-    --el t $(( now - $1 * 60000 )) --es state "$2" --ei level "$3" --ei charge 0 --ei current -400000 --ez charging false --es app "${4:-none}" >/dev/null
+    --el t $(( now - $1 * 60000 )) --es state "$2" --ei level "$3" --ei charge 0 --ei current -400000 --ez charging false --es app "${4:-none}" $QUIET >/dev/null
 }
 # Consumo (23 Dec 2026): the first half hour in Settings at 14%/h, the second in Chrome at 6%/h
 for m in $(seq 0 5 30); do send $(( 180 - m )) main $(( 90 - m * 7 / 30 )) com.android.settings; done
@@ -88,6 +89,17 @@ adb shell cmd jobscheduler run -f $PKG 31; sleep 3
 adb shell run-as $PKG tail -3 files/readings.csv | tee plug.txt
 grep -q ",1" plug.txt || echo "::error::No reading on the charger was kept"
 adb shell dumpsys battery unplug; sleep 4; shot plug-out
+
+# Consumo: the lamp lights during an app, and its notice names the swap. An hour of Settings unfolded at 14%/h,
+# forty minutes of Chrome on the cover at 6%/h, then a quarter of an hour of Settings with 27% left
+adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv
+now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
+for m in $(seq 0 5 60); do send $(( 400 - m )) main $(( 95 - m * 14 / 60 )) com.android.settings; done
+for m in $(seq 0 5 40); do send $(( 300 - m )) cover $(( 80 - m / 10 )) com.android.chrome; done
+QUIET="--ez quiet true"; send 15 main 31 com.android.settings; send 10 main 30 com.android.settings; send 5 main 29 com.android.settings; QUIET=
+send 0 main 27 com.android.settings; sleep 2
+adb shell dumpsys notification --noredact | grep -A60 "pkg=$PKG" | grep -E "android.(title|text)=" | sort -u | tee notice.txt
+grep -q "On the cover, Settings would last" notice.txt && echo "::notice::The lamp's notice: $(grep android.text notice.txt | head -1)" || echo "::error::The lamp's notice names no swap"
 
 # Consumo, end to end: Fold Taskbar itself names the app in front. Its newest build, of any branch
 if [ -n "$TASKBAR_APK" ] && [ -f "$TASKBAR_APK" ]; then

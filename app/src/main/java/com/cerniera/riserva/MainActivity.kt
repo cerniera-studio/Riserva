@@ -124,7 +124,9 @@ class MainActivity : Activity() {
     private fun touch(u: AppUse?) {
         main.removeCallbacks(letGo)
         val e = gauge?.estimate
-        val d = if (u == null || e == null || e.fill != null) null else Consumo.drain(u, e.level, System.currentTimeMillis(), e.finish?.next?.takeIf { !e.finish.due }, ::clock)
+        val d = if (u == null || e == null || e.fill != null) null else Consumo.drain(u, e.level, System.currentTimeMillis(),
+            // Test only: two hours on, so the photographs show a tank part run down
+            if (trip == "tap") System.currentTimeMillis() + 2 * 3600_000L else e.finish?.next?.takeIf { !e.finish.due }, ::clock)
         touched = if (d == null) null else u!!.app
         apps?.choose(touched); gauge?.run(d); words?.run(d)
         if (d != null && trip != "tap") main.postDelayed(letGo, 6_000)
@@ -134,7 +136,7 @@ class MainActivity : Activity() {
     private fun madeUp(): List<AppUse> {
         fun u(n: String, m: Float?, h: Float, cover: Float? = null) = listOfNotNull(AppUse(n, n, Seat.MAIN, h, m), cover?.let { AppUse(n, n, Seat.COVER, h / 2, it) })
         return if (trip == "learning") u("Sky Go", null, 0.24f) + u("Dorso", null, 0.1f)
-            else u("Sky Go", 21f, 3.2f, 9f) + u("YouTube", 16.5f, 2.4f, 7f) + u("Chrome", 12f, 5.1f, 4.5f) + u("Dorso", 8f, 2.8f) + u("Medium", 9f, 1.1f) + u("Maps", null, 0.2f)
+            else if (trip == "update") emptyList() else u("Sky Go", 21f, 3.2f, 9f) + u("YouTube", 16.5f, 2.4f, 7f) + u("Chrome", 12f, 5.1f, 4.5f) + u("Dorso", 8f, 2.8f) + u("Medium", 9f, 1.1f) + u("Maps", null, 0.2f)
     }
 
     private fun look(): Estimate {
