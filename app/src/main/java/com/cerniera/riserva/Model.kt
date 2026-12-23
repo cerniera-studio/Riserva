@@ -13,20 +13,21 @@ enum class Seat(val key: String, val label: String) {
 
 /**
  * One reading of the meter: when, which screen was on, the charge as a percentage, the charge
- * counter in µAh (0 where the phone doesn't report it), the current in µA, and whether charging.
+ * counter in µAh (0 where the phone doesn't report it), the current in µA, whether charging, and
+ * the app in front (Consumo, 23 Dec 2026; null for none, or not known).
  */
-data class Sample(val t: Long, val seat: Seat, val level: Int, val charge: Int, val current: Int, val charging: Boolean) {
-    fun line() = "$t,${seat.key},$level,$charge,$current,${if (charging) 1 else 0}"
+data class Sample(val t: Long, val seat: Seat, val level: Int, val charge: Int, val current: Int, val charging: Boolean, val app: String? = null) {
+    fun line() = "$t,${seat.key},$level,$charge,$current,${if (charging) 1 else 0}" + (app?.let { ",$it" } ?: "")
     companion object {
         fun parse(s: String): Sample? = s.split(',').takeIf { it.size >= 6 }?.let { p ->
-            runCatching { Sample(p[0].toLong(), Seat.of(p[1])!!, p[2].toInt(), p[3].toInt(), p[4].toInt(), p[5] == "1") }.getOrNull()
+            runCatching { Sample(p[0].toLong(), Seat.of(p[1])!!, p[2].toInt(), p[3].toInt(), p[4].toInt(), p[5] == "1", p.getOrNull(6)?.ifEmpty { null }) }.getOrNull()
         }
 
         /** A reading taken by Riserva itself, while it is open on [seat]. */
-        fun now(c: Context, seat: Seat): Sample {
+        fun now(c: Context, seat: Seat, app: String? = null): Sample {
             val bm = c.getSystemService(BatteryManager::class.java)
             return Sample(System.currentTimeMillis(), seat, bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), plugged(c))
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), plugged(c), app)
         }
 
         /**
@@ -42,19 +43,25 @@ data class Sample(val t: Long, val seat: Seat, val level: Int, val charge: Int, 
 
 /**
  * The readings, one line each in a file of Riserva's own. Kept for [KEEP_DAYS] days; nothing
- * leaves the phone. (Excluded from nothing: it is only numbers, and a restored history helps.)
+ * leaves the phone: since the readings name apps (23 Dec 2026) the file is kept out of the Google
+ * backup too (xml/data_rules). A move straight to a new phone still carries it.
  */
 object Store {
     private const val KEEP_DAYS = 14
+    private const val FULL = 1_200_000
     private fun file(c: Context) = File(c.filesDir, "readings.csv")
 
     @Synchronized fun add(c: Context, s: Sample) {
         val f = file(c)
         f.appendText(s.line() + "\n")
-        // Trimmed now and then: when the file has grown past roughly two weeks of readings
-        if (f.length() > 600_000) {
-            val cut = System.currentTimeMillis() - KEEP_DAYS * DAY
-            f.writeText(all(c).filter { it.t >= cut }.joinToString("") { it.line() + "\n" })
+        // Trimmed now and then: when the file has grown past roughly two weeks of readings. Days with a
+        // great many changes of app keep fewer, never under the seven every figure is learned from
+        if (f.length() > FULL) {
+            val now = System.currentTimeMillis(); val lines = all(c)
+            for (days in listOf(KEEP_DAYS, 11, 8)) {
+                val kept = lines.filter { it.t >= now - days * DAY }.joinToString("") { it.line() + "\n" }
+                if (kept.length < FULL * 0.8 || days == 8) { f.writeText(kept); break }
+            }
         }
     }
 
@@ -92,6 +99,10 @@ data class Estimate(
     val finish: Finish? = null,
     /** Whether the lamp was lit at the last reading, so it doesn't flicker at the edge. */
     val wasLit: Boolean = false,
+    /** Consumo (23 Dec 2026): what each app uses on each screen, the ones still being learned included. */
+    val apps: List<AppUse> = emptyList(),
+    /** The swap that would buy the most time from here, where one is worth naming. */
+    val swap: Swap? = null,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
@@ -162,12 +173,15 @@ object Model {
         val pace = Andatura.of(all, now, cap, level)
         val usual = Rifornimento.usualDay(all, now.t, cap)
         val remaining = if (now.charging) runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrNull() else null
+        val apps = Consumo.learn(all, now.t, cap) { AppNames.of(c, it) }
+        val use = Consumo.inUse(all, now, cap, apps)
         return Estimate(level, now.charging,
             main, cover, off,
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
             Prefs.lastMeter(c).takeIf { it > 0 }, pace,
             Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining), usual,
-            Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour), Prefs.lit(c))
+            Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour, app = use?.perHour), Prefs.lit(c),
+            apps, Consumo.swap(use, apps, level, cover?.perHour))
     }
 
     /** Today's readings, for the timeline: midnight to now. */
@@ -210,5 +224,8 @@ object Prefs {
     fun setLit(c: Context, v: Boolean) = of(c).edit().putBoolean("lit", v).apply()
     /** When Fold Taskbar's meter last sent a reading. */
     fun lastMeter(c: Context) = of(c).getLong("last_meter", 0L)
+    /** Fold Taskbar has named the app in front at least once: it is new enough for Consumo. */
+    fun namesApps(c: Context) = of(c).getBoolean("names_apps", false)
+    fun setNamesApps(c: Context) = of(c).edit().putBoolean("names_apps", true).apply()
     fun setLastMeter(c: Context, v: Long) = of(c).edit().putLong("last_meter", v).apply()
 }

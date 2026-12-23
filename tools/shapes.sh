@@ -62,6 +62,12 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
     adb exec-out screencap -p > "shot-fill-$kind-$name.png"
     check "Riserva on the charger ($kind), $name" | tee -a shapes.txt
   done
+  # Consumo (23 Dec 2026): the apps' hours, a row touched, and the line while it learns
+  for kind in list tap learning update; do
+    open_app "--es consumo $kind"; sleep 1
+    adb exec-out screencap -p > "shot-apps-$kind-$name.png"
+    check "Riserva, each app ($kind), $name" | tee -a shapes.txt
+  done
   # Traguardo (20 Dec 2026): the same shape with the next usual charge ahead, from a made-up forecast
   for kind in ok low heavy learning; do
     open_app "--es traguardo $kind"; sleep 1
@@ -77,7 +83,7 @@ for s in "main-night 1503x1568 280" "cover-night 823x1920 320"; do
   adb exec-out screencap -p > "shot-fill-$name.png"
 done
 for s in "main-night 1503x1568 280" "cover-night 823x1920 320"; do
-  set -- $s; shape "$2" "$3" 0; name=$1; open_app "--es traguardo ok"; sleep 1
+  set -- $s; shape "$2" "$3" 0; name=$1; open_app "--es consumo tap"; sleep 1
   adb exec-out screencap -p > "shot-line-$name.png"
 done
 adb shell cmd uimode night no

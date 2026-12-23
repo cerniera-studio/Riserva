@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Consumo (23 Dec 2026): the readings now name the apps used, so they are left out of the Google
+     backup and stay on this phone. Moving straight to a new phone still carries them. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="readings.csv" />
+    </cloud-backup>
+</data-extraction-rules>

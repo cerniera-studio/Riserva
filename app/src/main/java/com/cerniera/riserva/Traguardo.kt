@@ -132,9 +132,9 @@ object Traguardo {
         return if (ms * 2 < to - from) null else Spent((drop / (ms / 3600_000.0)).toFloat(), main.toFloat() / ms)
     }
 
-    /** Where the tank stands against the next usual charge; on the charger, only the usual times. [heavy] is Andatura's pace on a heavy day. */
+    /** Where the tank stands against the next usual charge; on the charger, only the usual times. [heavy] is Andatura's pace on a heavy day; [app] is what the app in use now uses (Consumo, 23 Dec 2026), which comes before it. */
     fun of(samples: List<Sample>, now: Sample, cap: Double?, level: Float, heavy: Pace?, main: Float?, cover: Float?, off: Float?,
-           zone: ZoneId = ZoneId.systemDefault()): Finish {
+           zone: ZoneId = ZoneId.systemDefault(), app: Float? = null): Finish {
         val all = if (samples.isNotEmpty() && now.t > samples.last().t) samples + now else samples
         val starts = starts(all, cap)
         val times = times(starts, now.t, zone)
@@ -160,9 +160,9 @@ object Traguardo {
         if (days.size < MIN_DAYS) return Finish(times, line, null, false, false)
         val usual = median(days.map { it.perHour })
 
-        // A heavy day's pace holds for the next ninety minutes, then the usual one
-        val quick = if (heavy != null) minOf(hours, Andatura.WINDOW / HOUR.toFloat()) else 0f
-        val fast = heavy?.now ?: 0f
+        // The app in use, or else a heavy day's pace, holds for the next ninety minutes, then the usual one
+        val quick = if (app != null || heavy != null) minOf(hours, Andatura.WINDOW / HOUR.toFloat()) else 0f
+        val fast = app ?: heavy?.now ?: 0f
         val loss = fast * quick + usual * (hours - quick)
         val left = level - loss
         val emptyAt = if (left > 0f) null else {

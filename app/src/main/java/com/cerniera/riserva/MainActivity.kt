@@ -43,13 +43,21 @@ class MainActivity : Activity() {
     private var demo: String? = null
     /** Test only: a made-up forecast off the charger (`--es traguardo ok|low|heavy|learning|due`). */
     private var line: String? = null
+    /** Test only: made-up apps (`--es consumo list|learning|update|tap`), with the forecast above. */
+    private var trip: String? = null
+    /** Consumo (23 Dec 2026): the apps' own hours, under the gauge. */
+    private var apps: AppList? = null
+    /** The app whose row is touched, until it is touched again or a few seconds pass. */
+    private var touched: String? = null
+    private var each: com.cerniera.kit.Fold? = null
+    private val letGo = Runnable { touch(null) }
     /** The sentence settles in once, as Riserva opens, not each time the page is drawn again. */
     private var settled = false
     private val tick = object : Runnable {
         // Each minute the figures follow the charge; nothing else moves, so nothing scrolls away
         override fun run() {
             val e = look()
-            if ((e.fill != null) != filling) read() else { gauge?.estimate = e; words?.estimate = e }
+            if ((e.fill != null) != filling) read() else { gauge?.estimate = e; words?.estimate = e; apps?.show(e) }
             main.postDelayed(this, 60_000)
         }
     }
@@ -59,7 +67,7 @@ class MainActivity : Activity() {
         if (Crash.show(this, "Riserva")) return
         Kit.follow(this)
         GaugeWidget.measured(this, intent)
-        if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo") }
+        if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo"); trip = intent?.getStringExtra("consumo"); if (trip != null && line == null) line = "ok" }
         // Test only (22 Nov 2026): the widget at the family's size matrix and the picker's preview, as files
         if (intent?.getBooleanExtra("matrix", false) == true && debuggable()) {
             val e = look()
@@ -101,16 +109,33 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onPause() { super.onPause(); resumed = false; settled = false; main.removeCallbacks(tick); runCatching { unregisterReceiver(plug) } }
+    override fun onPause() { super.onPause(); resumed = false; settled = false; main.removeCallbacks(tick); main.removeCallbacks(letGo); touched = null; runCatching { unregisterReceiver(plug) } }
 
     /** Takes a reading, brings the widget and the notices up to date, and draws the page again. */
     private fun read() {
-        val now = Sample.now(this, seat())
+        val now = Sample.now(this, seat(), packageName)
         if (now.level in 0..100) { Store.add(this, now); Reading.refresh(this, now) }
         render()
     }
 
     private fun debuggable() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    /** A row touched: the tank runs down to where that app would leave it, and the gauge says so. Null lets it back. */
+    private fun touch(u: AppUse?) {
+        main.removeCallbacks(letGo)
+        val e = gauge?.estimate
+        val d = if (u == null || e == null || e.fill != null) null else Consumo.drain(u, e.level, System.currentTimeMillis(), e.finish?.next?.takeIf { !e.finish.due }, ::clock)
+        touched = if (d == null) null else u!!.app
+        apps?.choose(touched); gauge?.run(d); words?.run(d)
+        if (d != null && trip != "tap") main.postDelayed(letGo, 6_000)
+    }
+
+    /** Made-up apps for the photographs. */
+    private fun madeUp(): List<AppUse> {
+        fun u(n: String, m: Float?, h: Float, cover: Float? = null) = listOfNotNull(AppUse(n, n, Seat.MAIN, h, m), cover?.let { AppUse(n, n, Seat.COVER, h / 2, it) })
+        return if (trip == "learning") u("Sky Go", null, 0.24f) + u("Dorso", null, 0.1f)
+            else u("Sky Go", 21f, 3.2f, 9f) + u("YouTube", 16.5f, 2.4f, 7f) + u("Chrome", 12f, 5.1f, 4.5f) + u("Dorso", 8f, 2.8f) + u("Medium", 9f, 1.1f) + u("Maps", null, 0.2f)
+    }
 
     private fun look(): Estimate {
         val e = Model.estimate(this, Sample.now(this, seat()))
@@ -119,16 +144,17 @@ class MainActivity : Activity() {
             val at = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             val level = when (k) { "low" -> 45f; "due" -> 31f; else -> 64f }
             val arrival = when (k) { "ok" -> Arrival(22f, null, 40f); "heavy" -> Arrival(14f, null, 30f); "low" -> Arrival(0f, at - 110 * 60_000L, 18f); else -> null }
-            return e.copy(level = level, charging = false, main = Rate(11f, 20f), cover = Rate(4f, 20f), fill = null, usualDay = 5.5f,
+            return e.copy(apps = madeUp(), swap = null, level = level, charging = false, main = Rate(11f, 20f), cover = Rate(4f, 20f), fill = null, usualDay = 5.5f,
                 pace = if (k == "heavy") Pace(21f, 9f, level) else null, wasLit = false,
                 finish = if (k == "learning") Finish(emptyList(), null, null, false, true) else Finish(listOf(0, 720), at, arrival, k == "due", false))
         }
         val kind = demo ?: return e
+        trip = "list"
         val rate = Rate(11f, 20f); val need = 5.5f
         val level = when (kind) { "done" -> 68f; "short" -> 62f; else -> 47f }
         val f = Fill(now - 40 * 60_000L, 24f, level, rate.perHour, if (kind == "short") 8f else need, kind == "short", if (kind == "short") 80f else 100f,
             if (kind == "filling") now + 25 * 60_000L else null, now + 70 * 60_000L)
-        return e.copy(level = level, charging = true, main = rate, cover = Rate(4f, 20f), fill = f, usualDay = need, pace = null)
+        return e.copy(apps = madeUp(), level = level, charging = true, main = rate, cover = Rate(4f, 20f), fill = f, usualDay = need, pace = null)
     }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); Kit.follow(this); render() }
@@ -147,6 +173,7 @@ class MainActivity : Activity() {
         // (Rifornimento) and off it (Traguardo), so plugging in never moves them
         val apart = panes.wide && seat() == Seat.MAIN
         val settle = resumed && !settled; if (resumed) settled = true
+        main.removeCallbacks(letGo); touched = null
         val gauge = GaugeView(this, if (apart) Gauge.Part.TANK else Gauge.Part.ALL, settle).apply { estimate = est }
         this.gauge = gauge
         words = if (apart) GaugeView(this, Gauge.Part.WORDS, settle).apply { estimate = est } else null
@@ -162,15 +189,29 @@ class MainActivity : Activity() {
             screen.add(power, px(14))
         }
 
+        // ---- Consumo (23 Dec 2026): how long each app would last, straight under the gauge. On the charger
+        // it folds away with Today and the rates; until two apps are known, a line says how far it has got
+        val taskbar = runCatching { packageManager.getPackageInfo(TASKBAR, 0) }.isSuccess
+        val last = est.lastReading
+        val stale = last == null || System.currentTimeMillis() - last > 3 * 3600_000L
+        val list = if (Consumo.rows(est.apps).isEmpty()) null else AppList(this) { touch(it) }.apply { show(est) }
+        apps = list
+        if (!filling) {
+            if (list != null) { screen.add(list, px(if (panes.wide) 14 else 18)); if (settle) list.settle() }
+            else if (trip == "update" || (trip == null && taskbar && !stale && !Prefs.namesApps(this))) screen.add(Card(this).apply {
+                row(Row(this@MainActivity, "Update Fold Taskbar", "The newest version tells Riserva which app is open, so it can learn how long each one would last."))
+            }, px(18))
+            else if (trip != null || Prefs.namesApps(this)) screen.add(Card(this).apply {
+                row(Row(this@MainActivity, "Learning what each app uses", Consumo.progress(est.apps)))
+            }, px(18))
+        }
+
         // ---- How it works (30 Nov 2026): folded, first under the gauge. It used to sit at the foot
         // inside the doctrine card; the doctrine itself now lives on the studio's site only.
         val how = howItWorks("The figures, the mark and the lamp", NOTES) as com.cerniera.kit.Fold
         screen.add(how, px(22))
 
         // ---- The meter: only says something when readings are not arriving (the Giulietta principle)
-        val taskbar = runCatching { packageManager.getPackageInfo(TASKBAR, 0) }.isSuccess
-        val last = est.lastReading
-        val stale = last == null || System.currentTimeMillis() - last > 3 * 3600_000L
         if (!taskbar || stale) {
             screen.section("Readings", Tier.ACCESS)
             screen.add(Card(this).apply {
@@ -185,7 +226,7 @@ class MainActivity : Activity() {
 
         // ---- Today. On the charger it and the rates step back behind one folded row, so the tank, the
         // hours put back and the time stand alone; off it they are in the open as before
-        val back = if (filling) com.cerniera.kit.Fold(this, "Today and battery use", "The charge so far, and what each screen uses") else null
+        val back = if (filling) com.cerniera.kit.Fold(this, "Today and battery use", "The charge so far, and what each screen and app uses") else null
         fun part(title: String, v: View) {
             if (back == null) { screen.section(title, Tier.APP); screen.add(v) }
             else {
@@ -217,6 +258,18 @@ class MainActivity : Activity() {
         val ratio = if (est.main != null && est.cover != null) est.main.perHour / est.cover.perHour else null
         if (ratio != null) text("One hour on the main screen uses as much as %.1f hours on the cover.".format(ratio), 13.5f, Kit.MUTED).apply { setPadding(px(4), px(10), px(4), 0) }
             .let { if (back == null) screen.add(it) else back.body.addView(it) }
+
+        list?.takeIf { back != null }?.let { back!!.body.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) }) }
+        // Consumo: the detail, folded away, for whoever wants it
+        if (est.apps.isNotEmpty()) screen.add(com.cerniera.kit.Fold(this, "Each app", "What it uses on each screen, and how long it was seen").apply {
+            est.apps.groupBy { it.app }.values.sortedByDescending { l -> l.sumOf { it.hours.toDouble() } }.take(30).forEachIndexed { i, l ->
+                body.addView(text(l.first().name, 15f, Kit.INK, 500), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (i == 0) 2 else 14) })
+                l.sortedBy { it.seat.ordinal }.forEach { u ->
+                    body.addView(text("${u.seat.label}: " + (u.perHour?.let { "%.1f%% an hour, from ${hm(u.hours)} of use".format(it) } ?: "learning, ${hm(u.hours)} of use so far"), 13.5f, Kit.MUTED, 400),
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(3) })
+                }
+            }
+        }.also { each = it }, px(14)) else each = null
 
         // ---- Enough for (Rifornimento, 18 Dec 2026)
         screen.section("Enough charge", Tier.APP)
@@ -261,11 +314,12 @@ class MainActivity : Activity() {
         val root = panes.build()
         // Test only: the emulator's own launcher can swallow swipes, so the walk asks for a place down the page
         if (debuggable()) intent?.getIntExtra("down", -1)?.takeIf { it >= 0 }?.let { d ->
-            if (intent.getBooleanExtra("open", false)) how.body.visibility = View.VISIBLE
+            if (intent.getBooleanExtra("open", false)) { how.body.visibility = View.VISIBLE; each?.body?.visibility = View.VISIBLE }
             // Asked until it lands: the first frame can be slow there, and an unlaid page can't move
             for (t in 1..6) main.postDelayed({ screen.root.scrollTo(0, px(d)) }, t * 600L)
         }
         setContentView(root)
+        if (trip == "tap") main.postDelayed({ Consumo.rows(est.apps).firstOrNull()?.let { touch(it) } }, 1200)
         panes.record(root, mapOf("gauge" to gauge, "power" to power) + (words?.let { mapOf("words" to it) } ?: emptyMap()))
     }
 
@@ -282,7 +336,7 @@ class MainActivity : Activity() {
         Sheet.show(this, "Forget the readings", action = "Forget" to { sheet ->
             Store.forget(this); Prefs.setLit(this, false); sheet.dismiss(); render()
         }) { sheet ->
-            sheet.body.addView(text("This deletes the last two weeks of readings. The figures return after about 20 minutes on each screen. Your usual charge times take at least three days.", 14f, Kit.MUTED))
+            sheet.body.addView(text("This deletes the last two weeks of readings. The figures return after about 20 minutes on each screen, and in each app. Your usual charge times take at least three days.", 14f, Kit.MUTED))
         }
     }
 
@@ -291,10 +345,11 @@ class MainActivity : Activity() {
         val NOTES = listOf(
             "Two figures, one battery" to "Each figure is how long the charge would last on that screen alone. Using either screen lowers both.",
             "Your usual charge" to "Riserva learns the times you usually charge from the last seven days. There can be more than one, and it looks ahead to the next. The mark on the tank is what will be left by then.",
-            "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%.",
+            "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%. Its notification names the change that would give you the most time.",
+            "Each app" to "The list shows how long the charge would last in each app on the main screen: the three that use most, and the one that uses least. Amber uses a lot more than your usual. Tap one to see what it would leave by your next usual charge. Anything running in the background counts towards the app you have open.",
             "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",
             "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough for your usual use between charges.",
-            "How it learns" to "Fold Taskbar tells Riserva which screen is on and the battery level. Recent days count most. Everything stays on this phone.",
+            "How it learns" to "Fold Taskbar tells Riserva which screen is on, which app is open and the battery level. Recent days count most. Everything stays on this phone, and Forget the readings deletes it.",
         )
     }
 }
