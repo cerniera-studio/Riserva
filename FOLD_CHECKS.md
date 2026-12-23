@@ -5,26 +5,26 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Readings
 
 - [ ] With Fold Taskbar updated (Spia build) and on, the Readings card disappears within a few minutes
-- [ ] Samsung reports the charge counter (µAh): the rates move in fractions, not whole 1% steps
-- [ ] After a day, the main and cover rates separate clearly (main several times the cover)
+- [x] Samsung reports the charge counter (µAh): the rates move in fractions, not whole 1% steps
+- [x] After a day, the main and cover rates separate clearly (main several times the cover)
 - [ ] Turning or half-folding the phone doesn't log a screen change
 
 ## Gauge
 
-- [ ] Cover upright: the tank, both figures and the lamp in view
-- [ ] Cover turned, main screen both ways: the gauge in its own pane, fitted to the height
-- [ ] Today's line colours match the screens used
+- [x] Cover upright: the tank, both figures and the lamp in view
+- [x] Cover turned, main screen both ways: the gauge in its own pane, fitted to the height
+- [x] Today's line colours match the screens used
 
 ## Widget
 
-- [ ] Adds from Smart Launcher's widget list, and draws at its own size
-- [ ] Turning the phone shows the picture made for that shape
-- [ ] Updates within five minutes of use
+- [x] Adds from Smart Launcher's widget list, and draws at its own size
+- [x] Turning the phone shows the picture made for that shape
+- [x] Updates within five minutes of use
 
 ## Reserve lamp
 
-- [ ] Lights with the chosen hours, with a quiet notification
-- [ ] Spia shows the notification as a champagne lamp
+- [x] Lights with the chosen hours, with a quiet notification
+- [x] Spia shows the notification as a champagne lamp
 - [x] Goes out on the charger, and the notification is withdrawn
 
 ## Rifornimento: on the charger
@@ -39,12 +39,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Traguardo: your usual charge
 
-- [ ] Settings, Reserve lamp: Usual charge times shows the times you really charge
-- [ ] The line under the figures gives what will be left by the next one, and it is within a few percent when you get there
-- [ ] The mark on the tank matches the line
-- [ ] Main screen: the tank stands one side of the crease, the figures and the line on the other
-- [ ] The lamp stays dark on an ordinary evening, and lights when you would run out first
-- [ ] The widget's label reads "Riserva · …% by …"
+- [x] Settings, Reserve lamp: Usual charge times shows the times you really charge
+- [x] The line under the figures gives what will be left by the next one, and it is within a few percent when you get there
+- [x] The mark on the tank matches the line
+- [x] Main screen: the tank stands one side of the crease, the figures and the line on the other
+- [x] The lamp stays dark on an ordinary evening, and lights when you would run out first
+- [x] The widget's label reads "Riserva · …% by …"
 
 ## Consumo: each app
 
