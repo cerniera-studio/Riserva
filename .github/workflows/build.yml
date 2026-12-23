@@ -81,6 +81,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Consumo (23 Dec 2026): the walk's last step runs with Fold Taskbar itself, its newest build
+      - name: Fetch Fold Taskbar
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api 'repos/cerniera-studio/fold-taskbar/releases?per_page=1' -q '.[0].assets[] | select(.name | endswith(".apk")) | .id' | head -1)
+          gh api -H "Accept: application/octet-stream" "repos/cerniera-studio/fold-taskbar/releases/assets/$id" > /tmp/FoldTaskbar.apk
+          echo "TASKBAR_APK=/tmp/FoldTaskbar.apk" >> "$GITHUB_ENV"
+
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -99,6 +109,8 @@ jobs:
             shot-*.png
             shapes.txt
             app-log.txt
+            meter.txt
+            notice.txt
 
       - name: Attach screenshots to the release
         if: always()
@@ -110,6 +122,8 @@ jobs:
             shot-*.png
             shapes.txt
             app-log.txt
+            meter.txt
+            notice.txt
 
   # Android 16 check (22 Dec 2026): installs this build on Android 16, the Fold's Android, and opens
   # it in the four shapes; any crash fails the run. The other emulator tests stay on Android 13, which

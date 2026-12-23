@@ -41,16 +41,22 @@ class Reading : BroadcastReceiver() {
         val t = i.getLongExtra("t", System.currentTimeMillis())
         // A reading of this minute takes the plug's own word for charging (see Sample.plugged)
         val fresh = Math.abs(System.currentTimeMillis() - t) < 60_000L
+        // Consumo: the app in front, "" for none. Absent altogether, Fold Taskbar is older than that
+        val named = i.getStringExtra("app")
+        val app = named?.takeIf { seat != Seat.OFF && NAME.matches(it) }
         val s = Sample(t, seat, i.getIntExtra("level", -1),
-            i.getIntExtra("charge", 0), i.getIntExtra("current", 0), if (fresh) Sample.plugged(c) else i.getBooleanExtra("charging", false))
+            i.getIntExtra("charge", 0), i.getIntExtra("current", 0), if (fresh) Sample.plugged(c) else i.getBooleanExtra("charging", false), app)
         if (s.level !in 0..100) return
         Store.add(c, s)
         Prefs.setLastMeter(c, s.t)
-        refresh(c, s)
+        if (named != null && !Prefs.namesApps(c)) Prefs.setNamesApps(c)
+        // An app just arrived: kept, so the charge is split there; the picture waits for the next full reading
+        if (!i.getBooleanExtra("quiet", false)) refresh(c, s)
     }
 
     companion object {
         const val ACTION = "com.cerniera.riserva.READING"
+        private val NAME = Regex("[A-Za-z0-9_.]{1,200}")
 
         /** Brings the widget and the lamp up to date from the latest reading. */
         fun refresh(c: Context, latest: Sample) {
@@ -92,7 +98,8 @@ object Reserve {
             pace != null -> "Riserva: about ${hm(pace.hoursNow)} left at this pace"
             else -> "Riserva: about ${hm(e.hoursMain)} left on the main screen"
         }
-        val words = when {
+        // Consumo: the one swap that buys the most time leads, where there is one to name
+        val words = e.swap?.let { s -> s.words() + (next?.takeIf { e.finish?.due == false }?.let { " Your usual charge is at $it." } ?: "") } ?: when {
             a?.folded != null && a.folded >= Traguardo.LOW -> "Stay folded to reach $next, your usual charge, with ${a.folded.toInt()}%."
             a != null -> "Charge before $next, your usual time."
             next != null && e.finish?.due == false -> "Your usual charge is at $next."

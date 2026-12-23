@@ -46,6 +46,15 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] The lamp stays dark on an ordinary evening, and lights when you would run out first
 - [ ] The widget's label reads "Riserva · …% by …"
 
+## Consumo: each app
+
+- [ ] With both apps updated, "Learning what each app uses" shows under the gauge and its minutes go up as you use apps
+- [ ] After a day or two, the list shows: film and video apps last less than reading
+- [ ] Touch a row: the tank runs down, the line says what that app would leave, and it comes back
+- [ ] Main screen: the list stands across the crease from the tank
+- [ ] When the reserve lamp lights during a film, its notice names the swap
+- [ ] Each app, under Battery use: the rates look right on both screens
+
 ## Andatura: the pace
 
 - [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"

@@ -14,11 +14,14 @@ adb logcat -c
 # The meter's readings, as Fold Taskbar sends them: every five minutes, 10%/h unfolded, 4%/h on
 # the cover, 0.6%/h asleep (charge counter left at 0, so Riserva works from the percentage)
 now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
-send() {  # minutes-ago state level
+QUIET=
+send() {  # minutes-ago state level [app]
   adb shell am broadcast -n $PKG/.Reading -a com.cerniera.riserva.READING \
-    --el t $(( now - $1 * 60000 )) --es state "$2" --ei level "$3" --ei charge 0 --ei current -400000 --ez charging false >/dev/null
+    --el t $(( now - $1 * 60000 )) --es state "$2" --ei level "$3" --ei charge 0 --ei current -400000 --ez charging false --es app "${4:-none}" $QUIET >/dev/null
 }
-for m in $(seq 0 5 60); do send $(( 180 - m )) main $(( 90 - m / 6 )); done
+# Consumo (23 Dec 2026): the first half hour in Settings at 14%/h, the second in Chrome at 6%/h
+for m in $(seq 0 5 30); do send $(( 180 - m )) main $(( 90 - m * 7 / 30 )) com.android.settings; done
+for m in $(seq 30 5 60); do send $(( 180 - m )) main $(( 83 - (m - 30) / 10 )) com.android.chrome; done
 for m in $(seq 0 5 60); do send $(( 120 - m )) cover $(( 80 - m * 4 / 60 )); done
 send 60 off 76
 send 1 off 76
@@ -32,6 +35,12 @@ sleep 6; shot home
 adb shell input swipe 540 1900 540 700 300; sleep 1; shot home-today
 adb shell input swipe 540 1900 540 500 300; sleep 1; shot home-rates
 adb shell input swipe 540 1900 540 500 300; sleep 1; shot home-lower
+
+# The real page, from those readings: Settings and Chrome with their own hours, on the main screen
+adb shell wm size 1503x1568; adb shell wm density 280; sleep 3
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6; shot apps-real
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ei down 900 --ez open true >/dev/null; sleep 6; shot apps-real-each
+adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The reserve lamp: a choice of 3 h with a low tank lights it
 send 0 main 22
@@ -80,6 +89,30 @@ adb shell cmd jobscheduler run -f $PKG 31; sleep 3
 adb shell run-as $PKG tail -3 files/readings.csv | tee plug.txt
 grep -q ",1" plug.txt || echo "::error::No reading on the charger was kept"
 adb shell dumpsys battery unplug; sleep 4; shot plug-out
+
+# Consumo: the lamp lights during an app, and its notice names the swap. An hour of Settings unfolded at 14%/h,
+# forty minutes of Chrome on the cover at 6%/h, then a quarter of an hour of Settings with 27% left
+adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv
+now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
+for m in $(seq 0 5 60); do send $(( 400 - m )) main $(( 95 - m * 14 / 60 )) com.android.settings; done
+for m in $(seq 0 5 40); do send $(( 300 - m )) cover $(( 80 - m / 10 )) com.android.chrome; done
+QUIET="--ez quiet true"; send 15 main 31 com.android.settings; send 10 main 30 com.android.settings; send 5 main 29 com.android.settings; QUIET=
+send 0 main 27 com.android.settings; sleep 2
+adb shell dumpsys notification --noredact | grep -A60 "pkg=$PKG" | grep -E "android.(title|text)=" | sort -u | tee notice.txt
+grep -q "On the cover, Settings would last" notice.txt && echo "::notice::The lamp's notice: $(grep android.text notice.txt | head -1)" || echo "::error::The lamp's notice names no swap"
+
+# Consumo, end to end: Fold Taskbar itself names the app in front. Its newest build, of any branch
+if [ -n "$TASKBAR_APK" ] && [ -f "$TASKBAR_APK" ]; then
+  adb install -r "$TASKBAR_APK"
+  adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv
+  adb shell settings put secure enabled_accessibility_services com.fergusonconsultancy.foldtaskbar/.TaskbarService
+  adb shell settings put secure accessibility_enabled 1; sleep 15
+  adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 14
+  adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 12; shot with-taskbar
+  adb shell input keyevent KEYCODE_HOME; sleep 10
+  adb shell run-as $PKG cat files/readings.csv | tee meter.txt
+  grep -q ",com.android.settings" meter.txt && echo "::notice::Fold Taskbar named the app in front" || echo "::warning::Fold Taskbar's newest build named no app"
+fi
 
 adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
