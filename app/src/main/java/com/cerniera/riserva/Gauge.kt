@@ -398,7 +398,11 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     val w = s.w; val h = s.h
     val k = G.scale(w, h); val pad = G.inset(w, h, k)
     val shape = G.shape(w, h)
-    val showLabel = h >= 100f && shape != Grammar.Shape.TILE
+    if (com.cerniera.kit.SizeClass.of(w, h) == com.cerniera.kit.SizeClass.TALL_SLIVER) { Gauge.sliver(c, cv, s, e); return }
+    // The smallest square (24 Dec 2026): the name gives its room to the figures, one over the other, which
+    // had stood side by side at the size of a caption with an empty band above them
+    val micro = w < 140f && h < 140f && h >= 95f
+    val showLabel = h >= 100f && shape != Grammar.Shape.TILE && !micro
     // Andatura: on a heavy day the label carries the pace, as fully as the width allows
     val eyebrow = when {
         // Traguardo: lit, the label says why where it fits
@@ -451,7 +455,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         while (sz > 10f) { fp.textSize = sz; fp.getTextBounds(t, 0, t.length, r); if (r.height() <= ch - 20f * k && fp.measureText(t) <= cw) break; sz -= 1f }
         return sz
     }
-    val stacked = shape == Grammar.Shape.COLUMN || (shape != Grammar.Shape.STRIP && largest(true) > largest(false) * 1.15f)
+    val stacked = shape == Grammar.Shape.COLUMN || (shape != Grammar.Shape.STRIP && h >= 90f && (micro || largest(true) > largest(false) * .92f))
     val cols = if (stacked) 1 else 2
     val colW = (w - 2 * pad - (cols - 1) * between) / cols
     val rows = if (stacked) 2 else 1
@@ -462,8 +466,8 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     fun paintFor(text: String, known: Boolean, x: Float, y: Float) = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = if (known) Kit.display(c) else Kit.sans(c, 600); color = s.ink(x, y) }
     val lp0 = G.label(c, k, 0)
-    val withLabels = colW >= 60f && cell >= 40f * k
-    val labelH = if (withLabels) G.cap(lp0) + 16f * k else 0f  // 8 under the label, 8 clear above it
+    val withLabels = colW >= 60f && cell >= if (micro) 26f else 40f * k
+    val labelH = if (withLabels) G.cap(lp0) + (if (micro) 5f else 16f * k) else 0f  // 8 under the label, 8 clear above it
     var size = 140f * k
     for ((_, hours) in items) {
         val text = if (hours != null) hm(hours) else "Learning"
@@ -478,17 +482,90 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         val text = if (hours != null) hm(hours) else "Learning"
         val fp = paintFor(text, hours != null, x + colW / 2, cellBottom - 10f).apply { textSize = size }
         fp.getTextBounds(text, 0, text.length, bounds)
+        // Side by side the two share one line and one label height (24 Dec 2026): old-style figures hang to
+        // different depths, and each had been set by its own
+        if (!stacked) items.forEach { (_, v) ->
+            val t = if (v != null) hm(v) else "Learning"; val o = android.graphics.Rect()
+            paintFor(t, v != null, 0f, 0f).apply { textSize = size }.getTextBounds(t, 0, t.length, o); bounds.union(o)
+        }
         // Each figure rests on the foot of its cell, its label just above it
         val base = cellBottom - bounds.bottom
         cv.drawText(text, x, base, fp)
         if (withLabels) {
             val lp = G.label(c, k, s.muted(x + colW / 2, base - bounds.height() - 6f))
-            cv.drawText(name.uppercase(), x, base - bounds.height() - 8f * k, lp)
+            cv.drawText(name.uppercase(), x, base - bounds.height() - (if (micro) 5f else 8f * k), lp)
         }
         if (!stacked && i == 0) {
             val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = s.hairline; color = s.faint(x + colW + between / 2, cellBottom) }
             cv.drawLine(x + colW + between / 2, base - bounds.height() - labelH, x + colW + between / 2, base, rule)
         }
+    }
+}
+
+/**
+ * One column wide (24 Dec 2026, the family's standard): the cover on its side. The two figures one under the
+ * other, at one size, down the middle; then the tank stood on its end, filled from the foot, the mark across it
+ * and the lamp beneath; and what the gauge has to say at the foot, whole. The tank takes the height that is
+ * left, so nothing is stretched and nothing stands beside anything.
+ */
+private fun Gauge.sliver(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimate) {
+    val G = com.cerniera.kit.Grammar; val S = com.cerniera.kit.Sliver
+    val h = s.h; val pad = G.inset(s.w, h); val iw = s.w - 2 * pad; val cx = s.w / 2
+    val lp = G.paint(c, 10f, s.muted(cx, pad + 4f), 600, 0.12f).let { p -> if (p.measureText("RISERVA") <= iw) p else G.paint(c, 9f, s.muted(cx, pad + 4f), 600, 0.06f) }
+    S.centred(cv, "RISERVA", cx, pad + G.cap(lp), lp)
+    var y = pad + G.cap(lp) + 10f
+    S.rule(cv, s, pad, y); y += 12f
+    // The pair, at the size both fit the column
+    val items = listOf("Main" to e.hoursMain, "Cover" to e.hoursCover)
+    val known = items.all { it.second != null }
+    val texts = items.map { (_, v) -> if (v != null) hm(v) else "Learning" }
+    val fp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = if (known) Kit.display(c) else Kit.sans(c, 600) }
+    var size = if (h >= 260f) 34f else 24f
+    while (size > 10f) { fp.textSize = size; if (texts.all { fp.measureText(it) <= iw }) break; size -= 0.5f }
+    val r = android.graphics.Rect()
+    items.forEachIndexed { i, (name, _) ->
+        val np = G.paint(c, 9.5f, s.muted(cx, y + 4f), 600, 0.12f)
+        S.centred(cv, name.uppercase(), cx, y + G.cap(np), np); y += G.cap(np) + 6f
+        fp.color = s.ink(cx, y + size / 3); fp.getTextBounds(texts[i], 0, texts[i].length, r)
+        cv.drawText(texts[i], cx - r.exactCenterX(), y - r.top, fp); y += r.height() + if (i == 0) 13f else 15f
+    }
+    // The foot: what the gauge has to say, whole or not at all, over the charge itself
+    var foot = h - pad
+    val says = (if (e.fill != null) e.fill.labels(::clock) else e.finish?.labels(::clock)).orEmpty()
+        .map { it.removePrefix("Riserva · ").replaceFirstChar { ch -> ch.uppercase() } }  // The name is already at the head
+    if (h >= 300f) {
+        val sp = G.paint(c, 10.5f, if (e.reserve) s.ink(cx, foot - 10f) else s.muted(cx, foot - 10f), if (e.reserve) 600 else 500)
+        says.firstOrNull { G.fitsWhole(it, sp, iw, 4) }?.let { t ->
+            val l = G.wrap(t, sp, iw, 4); val lead = 13.5f
+            foot -= (l.size - 1) * lead
+            l.forEachIndexed { i, x -> S.centred(cv, x, cx, foot + i * lead, sp) }
+            foot -= G.cap(sp) + 11f
+        }
+    }
+    val level = "${Math.round(e.level)}%"
+    val pp = G.paint(c, 12.5f, s.ink(cx, foot - 5f), 600)
+    S.centred(cv, level, cx, foot, pp); foot -= G.cap(pp) + 10f
+    // The tank on its end, with the lamp beneath it
+    val tw = (s.w * .17f).coerceIn(12f, 20f)
+    val pt = Paint(Paint.ANTI_ALIAS_FLAG)
+    val lampH = 4.5f
+    val lamp = RectF(cx - tw / 2, foot - lampH, cx + tw / 2, foot)
+    pt.color = if (e.reserve) Kit.Fixed.ROSSO else withAlpha(s.ink(cx, lamp.centerY()), 0.18f)
+    cv.drawRoundRect(lamp, lampH / 2, lampH / 2, pt)
+    val tank = RectF(cx - tw / 2, y, cx + tw / 2, lamp.top - 6f)
+    if (tank.height() < tw * 1.6f) return
+    pt.color = s.faint(cx, tank.centerY()); cv.drawRoundRect(tank, tw / 2, tw / 2, pt)
+    val clip = android.graphics.Path().apply { addRoundRect(tank, tw / 2, tw / 2, android.graphics.Path.Direction.CW) }
+    fun at(l: Float) = tank.bottom - tank.height() * (l / 100f).coerceIn(0f, 1f)
+    cv.save(); cv.clipPath(clip)
+    pt.color = if (e.reserve) Kit.Fixed.ROSSO else s.accent(cx, tank.bottom - 8f)
+    cv.drawRect(tank.left, at(e.level), tank.right, tank.bottom, pt)
+    // On the charger, what was there as the plug went in stays a shade deeper
+    e.fill?.let { if (it.level - it.from >= 1f) { pt.color = 0x66352410; cv.drawRect(tank.left, at(it.from), tank.right, tank.bottom, pt) } }
+    cv.restore()
+    Gauge.mark(e)?.let {
+        val my = at(it).coerceIn(tank.top + 1f, tank.bottom - 1f)
+        pt.color = s.ink(tank.right + 3f, my); cv.drawRoundRect(RectF(tank.left - 4f, my - 1f, tank.right + 4f, my + 1f), 1f, 1f, pt)
     }
 }
 

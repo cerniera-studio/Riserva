@@ -50,14 +50,14 @@ adb shell input swipe 540 600 540 1900 300; sleep 1; shot reserve-top
 
 # The widget at the family's size matrix and the picker's preview (22 Nov 2026)
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true >/dev/null; sleep 5
-for f in preview_riserva matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50; do
+for f in preview_riserva matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536; do
   adb exec-out run-as $PKG cat files/$f.png > "shot-$f.png" 2>/dev/null
 done
 
 # Rifornimento (18 Dec 2026): the widget at every size, filling and done, from a made-up charge
 for kind in filling done short; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es rifornimento $kind >/dev/null; sleep 5
-  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50; do
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536; do
     adb exec-out run-as $PKG cat files/$f.png > "shot-$kind-$f.png" 2>/dev/null
   done
 done
@@ -65,7 +65,7 @@ done
 # Traguardo (20 Dec 2026): the widget at every size, reaching the next usual charge and running out first
 for kind in ok low heavy; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es traguardo $kind >/dev/null; sleep 5
-  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120; do
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120 matrix-72x360 matrix-96x380 matrix-72x200; do
     adb exec-out run-as $PKG cat files/$f.png > "shot-line-$kind-$f.png" 2>/dev/null
   done
 done

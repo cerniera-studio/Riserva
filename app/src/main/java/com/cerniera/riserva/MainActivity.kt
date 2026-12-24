@@ -73,7 +73,9 @@ class MainActivity : Activity() {
             val e = look()
             fun save(b: android.graphics.Bitmap, n: String) = java.io.File(filesDir, n).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             save(GaugeWidget.preview(this, e), "preview_riserva.png")
-            for (sz in listOf("192x164", "255x164", "255x267", "128x267", "177x226", "385x226", "300x120", "110x110", "110x50")) {
+            for (sz in listOf("192x164", "255x164", "255x267", "128x267", "177x226", "385x226", "300x120", "110x110", "110x50",
+                // One column: the cover on its side (24 Dec 2026), and the sizes the standard is checked at
+                "72x360", "96x380", "130x420", "72x200", "340x170", "248x184", "260x260", "430x536")) {
                 val (w, h) = sz.split("x").map { it.toFloat() }
                 val d = 2.625f
                 val b = android.graphics.Bitmap.createBitmap(Math.round(w * d), Math.round(h * d), android.graphics.Bitmap.Config.ARGB_8888)
