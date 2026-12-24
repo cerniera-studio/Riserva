@@ -48,24 +48,32 @@ adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4
 tap_text "3 h"; sleep 2; shot reserve
 adb shell input swipe 540 600 540 1900 300; sleep 1; shot reserve-top
 
+# No two of the widget's words may run into one another, at any size (24 Dec 2026)
+: > words-over.txt
+words() { # WHAT
+  adb exec-out run-as $PKG cat files/matrix-words.txt > words-one.txt 2>/dev/null
+  if grep -q "sizes, main" words-one.txt; then sed "s/^/$1: /" words-one.txt | tee -a words-over.txt; else echo "::error::$1: the size test wrote no report" | tee -a words-over.txt; fi
+  adb shell run-as $PKG rm -f files/matrix-words.txt
+}
+
 # The widget at the family's size matrix and the picker's preview (22 Nov 2026)
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true >/dev/null; sleep 5
-for f in preview_riserva matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536; do
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true >/dev/null; sleep 6; words real
+for f in preview_riserva matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536 matrix-795x176 matrix-560x200; do
   adb exec-out run-as $PKG cat files/$f.png > "shot-$f.png" 2>/dev/null
 done
 
 # Rifornimento (18 Dec 2026): the widget at every size, filling and done, from a made-up charge
 for kind in filling done short; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es rifornimento $kind >/dev/null; sleep 5
-  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es rifornimento $kind >/dev/null; sleep 6; words $kind
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-177x226 matrix-385x226 matrix-300x120 matrix-110x110 matrix-110x50 matrix-72x360 matrix-96x380 matrix-130x420 matrix-72x200 matrix-340x170 matrix-248x184 matrix-260x260 matrix-430x536 matrix-795x176 matrix-560x200; do
     adb exec-out run-as $PKG cat files/$f.png > "shot-$kind-$f.png" 2>/dev/null
   done
 done
 
 # Traguardo (20 Dec 2026): the widget at every size, reaching the next usual charge and running out first
 for kind in ok low heavy; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es traguardo $kind >/dev/null; sleep 5
-  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120 matrix-72x360 matrix-96x380 matrix-72x200; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es traguardo $kind >/dev/null; sleep 6; words $kind
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120 matrix-72x360 matrix-96x380 matrix-72x200 matrix-795x176; do
     adb exec-out run-as $PKG cat files/$f.png > "shot-line-$kind-$f.png" 2>/dev/null
   done
 done
@@ -93,6 +101,10 @@ adb shell dumpsys battery unplug; sleep 4; shot plug-out
 # Consumo: the lamp lights during an app, and its notice names the swap. An hour of Settings unfolded at 14%/h,
 # forty minutes of Chrome on the cover at 6%/h, then a quarter of an hour of Settings with 27% left
 adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv
+# With nothing kept, both figures say Learning: the state Cornice found the name and a label run together in
+adb shell am start -W -n $PKG/.MainActivity --ez matrix true >/dev/null; sleep 6; words learning
+adb exec-out run-as $PKG cat files/matrix-795x176.png > shot-learning-795x176.png
+adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv
 now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
 for m in $(seq 0 5 60); do send $(( 400 - m )) main $(( 95 - m * 14 / 60 )) com.android.settings; done
 for m in $(seq 0 5 40); do send $(( 300 - m )) cover $(( 80 - m / 10 )) com.android.chrome; done
@@ -117,3 +129,4 @@ fi
 adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
 if crashed; then echo "::error::Riserva crashed"; exit 1; fi
+if grep "OVER\|::error::" words-over.txt; then echo "::error::The widget's words run into one another: $(grep -c OVER words-over.txt)"; exit 1; fi

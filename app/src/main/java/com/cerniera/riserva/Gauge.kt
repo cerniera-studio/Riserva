@@ -494,14 +494,17 @@ fun Gauge.widget(c: Context, cv: Canvas, full: com.cerniera.kit.Surface, e: Esti
         }
         // Each figure rests on the foot of its cell, its label just above it
         val base = cellBottom - bounds.bottom
+        // The top of the ink. It had been the whole height above the baseline, so whatever hung below the line (the g
+        // of Learning, an old-style 4 or 9) lifted the label by as much again, into the name above it (24 Dec 2026)
+        val inkTop = base + bounds.top
         cv.drawText(text, x, base, fp)
         if (withLabels) {
-            val lp = G.label(c, k, s.muted(x + colW / 2, base - bounds.height() - 6f))
-            cv.drawText(name.uppercase(), x, base - bounds.height() - (if (tight) 5f else 8f * k), lp)
+            val lp = G.label(c, k, s.muted(x + colW / 2, inkTop - 6f))
+            cv.drawText(name.uppercase(), x, inkTop - (if (tight) 5f else 8f * k), lp)
         }
         if (!stacked && i == 0) {
             val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = s.hairline; color = s.faint(x + colW + between / 2, cellBottom) }
-            cv.drawLine(x + colW + between / 2, base - bounds.height() - labelH, x + colW + between / 2, base, rule)
+            cv.drawLine(x + colW + between / 2, inkTop - labelH, x + colW + between / 2, base, rule)
         }
     }
 }

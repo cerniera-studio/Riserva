@@ -111,6 +111,7 @@ jobs:
             app-log.txt
             meter.txt
             notice.txt
+            words-over.txt
 
       - name: Attach screenshots to the release
         if: always()
@@ -124,6 +125,7 @@ jobs:
             app-log.txt
             meter.txt
             notice.txt
+            words-over.txt
 
   # Android 16 check (22 Dec 2026): installs this build on Android 16, the Fold's Android, and opens
   # it in the four shapes; any crash fails the run. The other emulator tests stay on Android 13, which
