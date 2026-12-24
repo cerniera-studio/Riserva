@@ -190,7 +190,9 @@ class GaugeWidget : AppWidgetProvider() {
                     val bw = Math.round(px * k).coerceAtLeast(60); val bh = Math.round(py * k).coerceAtLeast(40)
                     spent += bw.toLong() * bh * 4
                     map[s] = RemoteViews(c.packageName, R.layout.gauge).apply {
-                        setImageViewBitmap(R.id.picture, picture(c, id, bw, bh, d * up * k, e, look))
+                        val pic = picture(c, id, bw, bh, d * up * k, e, look)
+                        setImageViewBitmap(R.id.picture, pic)
+                        com.cerniera.kit.Cornice.hang(c, this, id, s, "Riserva", com.cerniera.kit.Cornice.part("picture", pic, d * up * k, com.cerniera.kit.CorniceRules.Fit.STRETCH))
                         setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: "") +
                             (e.fill?.let { ", charging, ${it.figure()}, ${it.enough(::clock)}" } ?: ""))
                         // Each widget's own tap, carrying its id: the tap's bounds measure the widget
@@ -218,7 +220,8 @@ class GaugeWidget : AppWidgetProvider() {
          */
         private fun picture(c: Context, id: Int, bw: Int, bh: Int, d: Float, e: Estimate, look: Pair<com.cerniera.kit.Finish, Float>): Bitmap {
             val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            val cv = Canvas(b).apply { scale(d, d) }
+            // Notes where each word lands, for Collaudo (Cornice)
+            val cv = com.cerniera.kit.Cornice.canvas(b).apply { scale(d, d) }
             val w = bw / d; val h = bh / d
             val s = com.cerniera.kit.Surface(look.first, com.cerniera.kit.Family.ground(c, store(c), id), w, h, minOf(look.second, minOf(w, h) / 2), 1.1f / d)
             s.paint(cv)
