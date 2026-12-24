@@ -4,6 +4,10 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+
+    <!-- Marks which widget this is, and at which size, for Collaudo (the Kit's Cornice). Shows nothing -->
+    <include layout="@layout/cornice" />
+
     <ImageView
         android:id="@+id/picture"
         android:layout_width="match_parent"

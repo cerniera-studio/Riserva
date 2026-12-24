@@ -64,5 +64,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/gauge_widget" />
         </receiver>
+        <!-- Cornice (24 Dec 2026): where this app's widget put its words, for Collaudo's walk of the home screens.
+             Answered to Collaudo alone, known by its signing certificate (checked in the provider) -->
+        <provider
+            android:name="com.cerniera.kit.CorniceProvider"
+            android:authorities="${applicationId}.cornice"
+            android:exported="true" />
     </application>
 </manifest>
