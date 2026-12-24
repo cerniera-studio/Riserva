@@ -4,7 +4,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Readings
 
-- [ ] With Fold Taskbar updated (Spia build) and on, the Readings card disappears within a few minutes
+- [x] With Fold Taskbar updated (Spia build) and on, the Readings card disappears within a few minutes
 - [x] Samsung reports the charge counter (µAh): the rates move in fractions, not whole 1% steps
 - [x] After a day, the main and cover rates separate clearly (main several times the cover)
 - [x] Turning or half-folding the phone doesn't log a screen change
