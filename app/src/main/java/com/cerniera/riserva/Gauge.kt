@@ -393,7 +393,9 @@ object Gauge {
  * on each screen) as large as the room allows in the middle, and the tank as the foot, a capsule
  * filled to the charge with the reserve lamp at its end. Every word takes the Surface's proven ink.
  */
-fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimate) {
+fun Gauge.widget(c: Context, cv: Canvas, full: com.cerniera.kit.Surface, e: Estimate) {
+    // The content keeps clear of the strip where a launcher draws a stack's dots; the finish fills the whole widget (24 Dec 2026)
+    val s = com.cerniera.kit.Spec.above(full)
     val G = com.cerniera.kit.Grammar
     val w = s.w; val h = s.h
     val k = G.scale(w, h); val pad = G.inset(w, h, k)
@@ -402,6 +404,8 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     // The smallest square (24 Dec 2026): the name gives its room to the figures, one over the other, which
     // had stood side by side at the size of a caption with an empty band above them
     val micro = w < 140f && h < 140f && h >= 95f
+    // A small card keeps its labels closer too, so the figures can stand one over the other at a size to read
+    val tight = micro || (w < 240f && h in 95f..180f && shape != Grammar.Shape.STRIP)
     val showLabel = h >= 100f && shape != Grammar.Shape.TILE && !micro
     // Andatura: on a heavy day the label carries the pace, as fully as the width allows
     val eyebrow = when {
@@ -452,7 +456,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         val ch = if (st) (bottom - top - G.GAP * k * 1.6f) / 2 else bottom - top
         val fp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Kit.display(c) }
         val t = "24 h 58"; val r = android.graphics.Rect(); var sz = 140f * k
-        while (sz > 10f) { fp.textSize = sz; fp.getTextBounds(t, 0, t.length, r); if (r.height() <= ch - 20f * k && fp.measureText(t) <= cw) break; sz -= 1f }
+        while (sz > 10f) { fp.textSize = sz; fp.getTextBounds(t, 0, t.length, r); if (r.height() <= ch - (if (st && tight) 13f else 20f) * k && fp.measureText(t) <= cw) break; sz -= 1f }
         return sz
     }
     val stacked = shape == Grammar.Shape.COLUMN || (shape != Grammar.Shape.STRIP && h >= 90f && (micro || largest(true) > largest(false) * .92f))
@@ -466,8 +470,8 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
     fun paintFor(text: String, known: Boolean, x: Float, y: Float) = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = if (known) Kit.display(c) else Kit.sans(c, 600); color = s.ink(x, y) }
     val lp0 = G.label(c, k, 0)
-    val withLabels = colW >= 60f && cell >= if (micro) 26f else 40f * k
-    val labelH = if (withLabels) G.cap(lp0) + (if (micro) 5f else 16f * k) else 0f  // 8 under the label, 8 clear above it
+    val withLabels = colW >= 60f && cell >= if (tight) 26f else 40f * k
+    val labelH = if (withLabels) G.cap(lp0) + (if (tight) 5f else 16f * k) else 0f  // 8 under the label, 8 clear above it
     var size = 140f * k
     for ((_, hours) in items) {
         val text = if (hours != null) hm(hours) else "Learning"
@@ -493,7 +497,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         cv.drawText(text, x, base, fp)
         if (withLabels) {
             val lp = G.label(c, k, s.muted(x + colW / 2, base - bounds.height() - 6f))
-            cv.drawText(name.uppercase(), x, base - bounds.height() - (if (micro) 5f else 8f * k), lp)
+            cv.drawText(name.uppercase(), x, base - bounds.height() - (if (tight) 5f else 8f * k), lp)
         }
         if (!stacked && i == 0) {
             val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = s.hairline; color = s.faint(x + colW + between / 2, cellBottom) }
