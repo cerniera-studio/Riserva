@@ -482,6 +482,12 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         val text = if (hours != null) hm(hours) else "Learning"
         val fp = paintFor(text, hours != null, x + colW / 2, cellBottom - 10f).apply { textSize = size }
         fp.getTextBounds(text, 0, text.length, bounds)
+        // Side by side the two share one line and one label height (24 Dec 2026): old-style figures hang to
+        // different depths, and each had been set by its own
+        if (!stacked) items.forEach { (_, v) ->
+            val t = if (v != null) hm(v) else "Learning"; val o = android.graphics.Rect()
+            paintFor(t, v != null, 0f, 0f).apply { textSize = size }.getTextBounds(t, 0, t.length, o); bounds.union(o)
+        }
         // Each figure rests on the foot of its cell, its label just above it
         val base = cellBottom - bounds.bottom
         cv.drawText(text, x, base, fp)
