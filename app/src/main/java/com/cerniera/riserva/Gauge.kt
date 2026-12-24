@@ -393,7 +393,9 @@ object Gauge {
  * on each screen) as large as the room allows in the middle, and the tank as the foot, a capsule
  * filled to the charge with the reserve lamp at its end. Every word takes the Surface's proven ink.
  */
-fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimate) {
+fun Gauge.widget(c: Context, cv: Canvas, full: com.cerniera.kit.Surface, e: Estimate) {
+    // The content keeps clear of the strip where a launcher draws a stack's dots; the finish fills the whole widget (24 Dec 2026)
+    val s = com.cerniera.kit.Spec.above(full)
     val G = com.cerniera.kit.Grammar
     val w = s.w; val h = s.h
     val k = G.scale(w, h); val pad = G.inset(w, h, k)
