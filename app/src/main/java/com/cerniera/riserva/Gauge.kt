@@ -455,7 +455,7 @@ fun Gauge.widget(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e: Estimat
         while (sz > 10f) { fp.textSize = sz; fp.getTextBounds(t, 0, t.length, r); if (r.height() <= ch - 20f * k && fp.measureText(t) <= cw) break; sz -= 1f }
         return sz
     }
-    val stacked = shape == Grammar.Shape.COLUMN || (shape != Grammar.Shape.STRIP && (micro || largest(true) > largest(false) * .92f))
+    val stacked = shape == Grammar.Shape.COLUMN || (shape != Grammar.Shape.STRIP && h >= 90f && (micro || largest(true) > largest(false) * .92f))
     val cols = if (stacked) 1 else 2
     val colW = (w - 2 * pad - (cols - 1) * between) / cols
     val rows = if (stacked) 2 else 1
