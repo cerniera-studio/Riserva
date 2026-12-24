@@ -73,17 +73,27 @@ class MainActivity : Activity() {
             val e = look()
             fun save(b: android.graphics.Bitmap, n: String) = java.io.File(filesDir, n).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             save(GaugeWidget.preview(this, e), "preview_riserva.png")
+            val over = ArrayList<String>(); var drawn = 0
             for (sz in listOf("192x164", "255x164", "255x267", "128x267", "177x226", "385x226", "300x120", "110x110", "110x50",
                 // One column: the cover on its side (24 Dec 2026), and the sizes the standard is checked at
-                "72x360", "96x380", "130x420", "72x200", "340x170", "248x184", "260x260", "430x536")) {
+                "72x360", "96x380", "130x420", "72x200", "340x170", "248x184", "260x260", "430x536",
+                // The main screen from edge to edge, two rows (24 Dec 2026, found by Cornice)
+                "795x176", "560x200")) {
                 val (w, h) = sz.split("x").map { it.toFloat() }
                 val d = 2.625f
                 val b = android.graphics.Bitmap.createBitmap(Math.round(w * d), Math.round(h * d), android.graphics.Bitmap.Config.ARGB_8888)
-                val cv = android.graphics.Canvas(b).apply { scale(d, d) }
+                // Noting its words, so the test finds any that run into one another (24 Dec 2026)
+                val cv = com.cerniera.kit.Cornice.canvas(b).apply { scale(d, d) }
                 val s = com.cerniera.kit.Surface(com.cerniera.kit.Finish.VETRO, com.cerniera.kit.Ground.flat(0xFF1B211E.toInt()), w, h, 24f, 1.1f / d)
                 s.paint(cv); Gauge.widget(this, cv, s, e)
                 save(b, "matrix-$sz.png")
+                val said = com.cerniera.kit.Cornice.words(b); drawn++
+                for ((i, a) in said.withIndex()) for (o in said.drop(i + 1)) {
+                    val x = minOf(a.r, o.r) - maxOf(a.l, o.l); val y = minOf(a.b, o.b) - maxOf(a.t, o.t)
+                    if (x > 1.5f * d && y > 1.5f * d) over += "$sz: ${a.text} and ${o.text}"
+                }
             }
+            java.io.File(filesDir, "matrix-words.txt").writeText("$drawn sizes, main ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}\n" + over.joinToString("") { "OVER $it\n" })
         }
         render()
     }
