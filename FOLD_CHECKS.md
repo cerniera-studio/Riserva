@@ -7,7 +7,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] With Fold Taskbar updated (Spia build) and on, the Readings card disappears within a few minutes
 - [x] Samsung reports the charge counter (µAh): the rates move in fractions, not whole 1% steps
 - [x] After a day, the main and cover rates separate clearly (main several times the cover)
-- [ ] Turning or half-folding the phone doesn't log a screen change
+- [x] Turning or half-folding the phone doesn't log a screen change
 
 ## Gauge
 
@@ -48,17 +48,17 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Consumo: each app
 
-- [ ] With both apps updated, "Learning what each app uses" shows under the gauge and its minutes go up as you use apps
-- [ ] After a day or two, the list shows: film and video apps last less than reading
-- [ ] Touch a row: the tank runs down, the line says what that app would leave, and it comes back
+- [x] With both apps updated, "Learning what each app uses" shows under the gauge and its minutes go up as you use apps
+- [x] After a day or two, the list shows: film and video apps last less than reading
+- [x] Touch a row: the tank runs down, the line says what that app would leave, and it comes back
 - [ ] Main screen: the list stands across the crease from the tank
-- [ ] When the reserve lamp lights during a film, its notice names the swap
-- [ ] Each app, under Battery use: the rates look right on both screens
+- [x] When the reserve lamp lights during a film, its notice names the swap
+- [x] Each app, under Battery use: the rates look right on both screens
 
 ## Andatura: the pace
 
 - [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"
-- [ ] On an ordinary day there's no pace line
-- [ ] Battery use: Last 90 minutes, with the usual rate at this time
+- [x] On an ordinary day there's no pace line
+- [x] Battery use: Last 90 minutes, with the usual rate at this time
 - [ ] The widget's label carries the pace on a heavy day, or reads "Riserva · quick pace" when narrow
 - [ ] On a heavy day the reserve lamp lights by the pace, and the notice says "at this pace"
