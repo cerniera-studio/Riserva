@@ -21,6 +21,8 @@ data class Fill(
     /** When the tank reaches enough, and when it reaches its top, where there is enough to go on. */
     val enoughAt: Long?,
     val topAt: Long?,
+    /** How fast it is filling: [Rifornimento.work] a millisecond, where there is enough to go on. */
+    val speed: Float? = null,
 ) {
     /** Main-screen hours put back since the plug went in. */
     val back get() = perHour?.let { (level - from).coerceAtLeast(0f) / it }
@@ -160,6 +162,23 @@ object Rifornimento {
      */
     private fun ease(level: Float) = if (level <= 75f) 1f else 1f - 0.7f * (level - 75f) / 25f
 
+    /**
+     * How fast this phone usually charges, for a top-up not yet begun (Trasferta, 29 Dec 2026): the median over the
+     * charges kept of the first hour's [work] a millisecond. The first hour, because a night on the plug is slowed
+     * or paused on purpose and says nothing about a top-up. Two charges at least.
+     */
+    fun usualSpeed(all: List<Sample>, cap: Double?): Float? {
+        val v = charges(all).mapNotNull { c ->
+            val on = (c.first..c.last).map { all[it] }.filter { it.charging && it.t - all[c.first].t <= 3600_000L }
+            val a = on.firstOrNull() ?: return@mapNotNull null
+            // Up to where it stopped rising
+            val most = on.maxOf { Model.pct(it, cap) }; val b = on.first { Model.pct(it, cap) >= most - 0.01 }
+            val from = Model.pct(a, cap).toFloat(); val to = most.toFloat()
+            if (b.t - a.t < 8 * 60_000L || to - from < 5f) null else work(from, to.coerceAtMost(100f)) / (b.t - a.t)
+        }.sorted()
+        return if (v.size < 2) null else if (v.size % 2 == 1) v[v.size / 2] else (v[v.size / 2 - 1] + v[v.size / 2]) / 2f
+    }
+
     /** The work of filling from [a] to [b], in points at full speed. */
     fun work(a: Float, b: Float): Float {
         var w = 0f; var l = a
@@ -198,7 +217,7 @@ object Rifornimento {
         }
         val enough = if (perHour != null && need != null) need * perHour else null
         return Fill(first.t.takeIf { !unseen }, from, level, perHour, need, chosen != null, top,
-            enough?.takeIf { it <= top }?.let(::reach), reach(top))
+            enough?.takeIf { it <= top }?.let(::reach), reach(top), speed)
     }
 
     private const val FIVE = 5 * 60_000L

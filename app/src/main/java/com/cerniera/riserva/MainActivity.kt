@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private var line: String? = null
     /** Test only: made-up apps (`--es consumo list|learning|update|tap`), with the forecast above. */
     private var trip: String? = null
+    /** Test only: a made-up trip on the forecast above (`--es trasferta enough|short|past|empty|learning|charging`). */
+    private var outing: String? = null
     /** Consumo (23 Dec 2026): the apps' own hours, under the gauge. */
     private var apps: AppList? = null
     /** The app whose row is touched, until it is touched again or a few seconds pass. */
@@ -67,7 +69,8 @@ class MainActivity : Activity() {
         if (Crash.show(this, "Riserva")) return
         Kit.follow(this)
         GaugeWidget.measured(this, intent)
-        if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo"); trip = intent?.getStringExtra("consumo"); if (trip != null && line == null) line = "ok" }
+        if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo"); trip = intent?.getStringExtra("consumo"); if (trip != null && line == null) line = "ok"
+            outing = intent?.getStringExtra("trasferta"); if (outing == "charging") demo = "filling" else if (outing != null && line == null) line = "ok" }
         // Test only (22 Nov 2026): the widget at the family's size matrix and the picker's preview, as files
         if (intent?.getBooleanExtra("matrix", false) == true && debuggable()) {
             val e = look()
@@ -119,6 +122,11 @@ class MainActivity : Activity() {
             Prefs.setAsked(this)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
+        // Or the first time a trip is ahead (Trasferta): its warning is the point of it
+        else if (outing == null && gauge?.estimate?.away != null && Build.VERSION.SDK_INT >= 33 && Prefs.tellTrips(this) && !Prefs.asked(this) && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            Prefs.setAsked(this)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+        }
     }
 
     override fun onPause() { super.onPause(); resumed = false; settled = false; main.removeCallbacks(tick); main.removeCallbacks(letGo); touched = null; runCatching { unregisterReceiver(plug) } }
@@ -151,7 +159,28 @@ class MainActivity : Activity() {
             else if (trip == "update") emptyList() else u("Sky Go", 21f, 3.2f, 9f) + u("YouTube", 16.5f, 2.4f, 7f) + u("Chrome", 12f, 5.1f, 4.5f) + u("Dorso", 8f, 2.8f) + u("Medium", 9f, 1.1f) + u("Maps", null, 0.2f)
     }
 
+    /** A made-up evening in Manchester for the photographs, today, whatever the hour. */
+    private fun evening(k: String): Pair<Away, Arrival?> {
+        val zone = java.time.ZoneId.systemDefault(); val day = java.time.LocalDate.now()
+        fun at(h: Int, m: Int) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val late = k == "past"
+        val t = com.cerniera.kit.Trip("Dinner", at(19, 0), if (late) at(23, 0) else at(22, 0), "Deansgate, Manchester", at(17, 10), 6000, at(15, 5))
+        val left = when (k) { "enough" -> 34f; "past" -> 12f; "empty" -> 0f; else -> 6f }
+        val dry = if (k == "empty") at(21, 50) else null
+        val now = if (k == "enough") 91f else if (k == "charging") 47f else if (k == "empty") 45f else 64f
+        val fix = when (k) { "enough", "learning" -> null; "empty" -> TopUp(96, 45, false, false); "charging" -> TopUp(70, 25, false, false); "past" -> TopUp(72, 10, false, false); else -> TopUp(78, 15, false, false) }
+        val a = Away(t, if (k == "learning") null else left, dry, late, fix != null, fix, if (k == "charging") at(15, 35) else null,
+            course = if (k == "learning") listOf(at(15, 5) to now) else listOf(at(15, 5) to now, at(17, 10) to now * 0.82f, at(18, 50) to now * 0.6f, (dry ?: t.end) to if (dry != null) 0f else maxOf(left + 14f, 0f), t.back to left))
+        return a to if (k == "learning") null else Arrival((left - 2f).coerceAtLeast(0f), dry, null)
+    }
+
     private fun look(): Estimate {
+        val e = made()
+        val (a, arrival) = outing?.let(::evening) ?: return e
+        return e.copy(away = a, level = if (e.fill != null) e.level else a.course.first().second, finish = e.finish?.let { f -> f.copy(arrival = arrival) })
+    }
+
+    private fun made(): Estimate {
         val e = Model.estimate(this, Sample.now(this, seat()))
         val now = System.currentTimeMillis()
         line?.let { k ->
@@ -251,7 +280,10 @@ class MainActivity : Activity() {
         back?.let { screen.add(it, px(14)) }
         part("Today", Card(this).apply {
             setPadding(px(14), px(14), px(14), px(10))
-            addView(TimelineView(this@MainActivity).apply { samples = Model.today(this@MainActivity) })
+            addView(TimelineView(this@MainActivity).apply { samples = Model.today(this@MainActivity); away = est.away?.takeIf { !it.tomorrow } })
+            est.away?.takeIf { !it.tomorrow }?.let { a ->
+                addView(text("${a.trip.title}: out ${clock(a.trip.leaveBy)} to ${clock(a.back)}" + (if (a.top != null && a.emptyAt == null) ". The green line is with the top-up." else ""), 12f, Kit.MUTED).apply { setPadding(px(4), px(6), 0, 0) })
+            }
             addView(legend())
         })
 
@@ -299,6 +331,25 @@ class MainActivity : Activity() {
                     Prefs.setTellEnough(this@MainActivity, on)
                     if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                }))
+        }, px(14))
+
+        // ---- Trips (Trasferta, 29 Dec 2026)
+        screen.section("Trips", Tier.APP)
+        screen.add(text("Before a trip in your diary, Riserva works out the charge you'll have when you're back, and warns you in time to top up.", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        screen.add(Card(this).apply {
+            row(Row(this@MainActivity, "Tell me before a trip", "One quiet notification, hours ahead, only when you'd run short",
+                Toggle(this@MainActivity, Prefs.tellTrips(this@MainActivity)) { on ->
+                    Prefs.setTellTrips(this@MainActivity, on)
+                    if (!on) TripNotice.withdraw(this@MainActivity)
+                    if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                }))
+            val next = if (outing != null) est.away?.trip else Trips.next(this@MainActivity)
+            if (next == null) row(Row(this@MainActivity, "Next trip", "None in the next 24 hours. It comes from your diary, through Partenza in Fold Widgets: events with a place, in calendars you attend rather than follow.", endValue("—", Kit.MUTED)))
+            else row(Row(this@MainActivity, next.title, "Out ${clock(next.leaveBy)}, back about ${clock(next.back)}. Turn off to leave this one out.",
+                Toggle(this@MainActivity, Prefs.skippedTrip(this@MainActivity) != Trasferta.key(next)) { on ->
+                    Prefs.setSkippedTrip(this@MainActivity, if (on) null else Trasferta.key(next)); read()
                 }))
         }, px(14))
 
@@ -360,6 +411,7 @@ class MainActivity : Activity() {
             "Two figures, one battery" to "Each figure is how long the charge would last on that screen alone. Using either screen lowers both.",
             "Your usual charge" to "Riserva learns the times you usually charge from the last seven days. There can be more than one, and it looks ahead to the next. The mark on the tank is what will be left by then.",
             "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%. Its notification names the change that would give you the most time.",
+            "Trips" to "When an event in your diary has a place, a line says when you'll be back and with how much charge. It counts the drive both ways and your usual use at those hours. If you'd be back with under 10%, or under 15% after missing a usual charge, it says how long to charge before you go, and the ruled part of the tank shows how far to fill it.",
             "Each app" to "The list shows how long the charge would last in each app on the main screen: the three that use most, and the one that uses least. Amber uses a lot more than your usual. Tap one to see what it would leave by your next usual charge. Anything running in the background counts towards the app you have open.",
             "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",
             "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough for your usual use between charges.",

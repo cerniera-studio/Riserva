@@ -132,6 +132,17 @@ object Traguardo {
         return if (ms * 2 < to - from) null else Spent((drop / (ms / 3600_000.0)).toFloat(), main.toFloat() / ms)
     }
 
+    /**
+     * What the hours of the clock from [from] to [to] usually use, in points an hour: the median of the same
+     * stretch on the last seven days, at least three of them (Trasferta, 29 Dec 2026). A short stretch says little
+     * alone, so at least an hour is looked at.
+     */
+    fun usual(all: List<Sample>, from: Long, to: Long, cap: Double?, zone: ZoneId): Float? {
+        val a = Instant.ofEpochMilli(minOf(from, to - HOUR)).atZone(zone); val b = Instant.ofEpochMilli(to).atZone(zone)
+        val days = (1L..DAYS).mapNotNull { d -> spent(all, a.minusDays(d).toInstant().toEpochMilli(), b.minusDays(d).toInstant().toEpochMilli(), cap)?.perHour }
+        return if (days.size < MIN_DAYS) null else median(days)
+    }
+
     /** Where the tank stands against the next usual charge; on the charger, only the usual times. [heavy] is Andatura's pace on a heavy day; [app] is what the app in use now uses (Consumo, 23 Dec 2026), which comes before it. */
     fun of(samples: List<Sample>, now: Sample, cap: Double?, level: Float, heavy: Pace?, main: Float?, cover: Float?, off: Float?,
            zone: ZoneId = ZoneId.systemDefault(), app: Float? = null): Finish {

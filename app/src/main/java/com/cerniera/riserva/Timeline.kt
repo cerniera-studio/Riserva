@@ -16,6 +16,9 @@ import com.cerniera.kit.withAlpha
 class TimelineView(c: Context) : View(c) {
     var samples: List<Sample> = emptyList()
         set(v) { field = v; invalidate() }
+    /** The trip ahead (Trasferta, 29 Dec 2026): the hours away ruled across the day, and the charge as it will fall. */
+    var away: Away? = null
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), context.px(170))
@@ -46,6 +49,35 @@ class TimelineView(c: Context) : View(c) {
             val label = "%02d:00".format(q * 6)
             p.textAlign = when (q) { 0 -> Paint.Align.LEFT; 4 -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
             cv.drawText(label, padL + w * q / 4f, height - context.px(5).toFloat(), p)
+        }
+        away?.let { a ->
+            // Drawn past the edge and clipped there, so a trip home after midnight runs off the page rather than bending
+            fun tx(t: Long) = padL + w * ((t - day) / Store.DAY.toFloat())
+            fun ty(l: Float) = padT + h * (1f - l / 100f)
+            val hue = if (a.short) Kit.Fixed.ROSSO else Kit.CHAMPAGNE
+            val from = tx(a.trip.leaveBy); val to = tx(a.back)
+            cv.save(); cv.clipRect(maxOf(from, padL), padT, minOf(to, padL + w), y(0))
+            p.style = Paint.Style.STROKE; p.strokeWidth = context.px(1).toFloat(); p.color = withAlpha(hue, 0.28f)
+            var sx = from - h
+            while (sx < to) { cv.drawLine(sx, y(0), sx + h, padT, p); sx += context.px(7) }
+            p.color = withAlpha(hue, 0.7f)
+            cv.drawLine(from, padT, from, y(0), p); cv.drawLine(to, padT, to, y(0), p)
+            cv.restore()
+            cv.save(); cv.clipRect(padL, padT - context.px(2), padL + w, y(0) + context.px(2))
+            fun run(lift: Float, colour: Int, since: Long) {
+                val path = android.graphics.Path(); var begun = false
+                a.course.filter { it.first >= since }.forEach { (t, l) -> val py = ty((l + lift).coerceAtMost(100f)); if (begun) path.lineTo(tx(t), py) else { path.moveTo(tx(t), py); begun = true } }
+                p.color = colour; p.strokeWidth = context.px(2).toFloat()
+                p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(context.px(5).toFloat(), context.px(5).toFloat()), 0f)
+                cv.drawPath(path, p); p.pathEffect = null
+            }
+            if (a.course.size > 1) {
+                run(0f, Kit.CHAMPAGNE, 0L)
+                // With the top-up, from setting off
+                a.top?.takeIf { a.emptyAt == null }?.let { run(it.to - a.course.first().second, Kit.GOOD, a.trip.leaveBy) }
+            }
+            cv.restore()
+            p.style = Paint.Style.FILL
         }
         // Now
         val now = System.currentTimeMillis()

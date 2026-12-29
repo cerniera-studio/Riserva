@@ -46,6 +46,16 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] The lamp stays dark on an ordinary evening, and lights when you would run out first
 - [x] The widget's label reads "Riserva · …% by …"
 
+## Trasferta: trips
+
+- [ ] With Fold Widgets updated and opened once, Settings, Trips names your next event with a place, with sensible times out and back
+- [ ] An Arsenal match is never named there, and your next real event is found behind it
+- [ ] With enough charge for a trip, the gauge says "Back … with about …%" under the usual charge
+- [ ] Before a trip that would leave you short, the notice comes hours ahead, and Spia lights
+- [ ] Plugged in, the line reads "Enough for your trip by …", and the time is about right
+- [ ] Not this time clears it from the notice, the gauge and the widget
+- [ ] Back home, the charge is within about 5% of what was said
+
 ## Consumo: each app
 
 - [x] With both apps updated, "Learning what each app uses" shows under the gauge and its minutes go up as you use apps

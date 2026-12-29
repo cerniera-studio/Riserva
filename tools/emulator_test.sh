@@ -78,6 +78,14 @@ for kind in ok low heavy; do
   done
 done
 
+# Trasferta (29 Dec 2026): the widget at every size, short for a trip and running out on it
+for kind in short empty enough; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es trasferta $kind >/dev/null; sleep 6; words "trip $kind"
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120 matrix-72x360 matrix-96x380 matrix-72x200 matrix-795x176; do
+    adb exec-out run-as $PKG cat files/$f.png > "shot-trip-$kind-$f.png" 2>/dev/null
+  done
+done
+
 bash tools/shapes.sh
 
 # The settings' words, on the cover at its own size (20 Dec 2026)
@@ -87,6 +95,10 @@ for d in 500 1100 1700; do
 done
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down 330 --ez open true >/dev/null; sleep 5; shot words-how
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --ei down 900 >/dev/null; sleep 5; shot words-charging
+# Trasferta: the day's line with the hours away, and the Trips settings
+for d in 560 1500 1800; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 5; shot trip-page-$d
+done
 adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The real thing: the plug goes in while Riserva is open, and out again
@@ -126,7 +138,10 @@ if [ -n "$TASKBAR_APK" ] && [ -f "$TASKBAR_APK" ]; then
   grep -q ",com.android.settings" meter.txt && echo "::notice::Fold Taskbar named the app in front" || echo "::warning::Fold Taskbar's newest build named no app"
 fi
 
+bash tools/trip.sh
+
 adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
 if crashed; then echo "::error::Riserva crashed"; exit 1; fi
+if grep "::error::" trip.txt; then exit 1; fi
 if grep "OVER\|::error::" words-over.txt; then echo "::error::The widget's words run into one another: $(grep -c OVER words-over.txt)"; exit 1; fi

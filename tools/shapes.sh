@@ -68,6 +68,12 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
     adb exec-out screencap -p > "shot-apps-$kind-$name.png"
     check "Riserva, each app ($kind), $name" | tee -a shapes.txt
   done
+  # Trasferta (29 Dec 2026): the same shape with an evening away ahead, and on the charger for it
+  for kind in enough short past empty learning charging; do
+    open_app "--es trasferta $kind"; sleep 1
+    adb exec-out screencap -p > "shot-trip-$kind-$name.png"
+    check "Riserva, a trip ($kind), $name" | tee -a shapes.txt
+  done
   # Traguardo (20 Dec 2026): the same shape with the next usual charge ahead, from a made-up forecast
   for kind in ok low heavy learning; do
     open_app "--es traguardo $kind"; sleep 1

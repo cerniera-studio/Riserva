@@ -103,6 +103,8 @@ data class Estimate(
     val apps: List<AppUse> = emptyList(),
     /** The swap that would buy the most time from here, where one is worth naming. */
     val swap: Swap? = null,
+    /** Trasferta (29 Dec 2026): the next trip in the diary, and the charge there will be when you're back. */
+    val away: Away? = null,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
@@ -175,13 +177,19 @@ object Model {
         val remaining = if (now.charging) runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrNull() else null
         val apps = Consumo.learn(all, now.t, cap) { AppNames.of(c, it) }
         val use = Consumo.inUse(all, now, cap, apps)
+        val fill = Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining)
+        val plain = Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour, app = use?.perHour)
+        val trip = Trips.next(c)
+        val key = trip?.let(Trasferta::key)
+        val away = if (key == null || key == Prefs.skippedTrip(c)) null else Trasferta.of(all, now, cap, level, trip, plain, main?.perHour, apps,
+            use?.perHour ?: pace?.takeIf { it.heavy }?.now, fill?.speed ?: Rifornimento.usualSpeed(all, cap), Rifornimento.top(all, level), Prefs.toldTrip(c) == key)
         return Estimate(level, now.charging,
             main, cover, off,
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
             Prefs.lastMeter(c).takeIf { it > 0 }, pace,
-            Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining), usual,
-            Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour, app = use?.perHour), Prefs.lit(c),
-            apps, Consumo.swap(use, apps, level, cover?.perHour))
+            // One forecast: with a trip ahead, the next usual charge is reached by way of it
+            fill, usual, away?.arrival?.let { plain.copy(arrival = it) } ?: plain, Prefs.lit(c),
+            apps, Consumo.swap(use, apps, level, cover?.perHour), away)
     }
 
     /** Today's readings, for the timeline: midnight to now. */
@@ -216,6 +224,16 @@ object Prefs {
     /** This charge has had its notice. Cleared as the plug comes out. */
     fun toldEnough(c: Context) = of(c).getBoolean("told_enough", false)
     fun setToldEnough(c: Context, v: Boolean) = of(c).edit().putBoolean("told_enough", v).apply()
+    /** Trasferta (29 Dec 2026): tell before a trip; the trip as last read, and when; the one told of; the one left out. */
+    fun tellTrips(c: Context) = of(c).getBoolean("tell_trips", true)
+    fun setTellTrips(c: Context, v: Boolean) = of(c).edit().putBoolean("tell_trips", v).apply()
+    fun trip(c: Context): String? = of(c).getString("trip", null)
+    fun tripRead(c: Context) = of(c).getLong("trip_read", 0L)
+    fun setTrip(c: Context, v: String?) = of(c).edit().putString("trip", v).putLong("trip_read", System.currentTimeMillis()).apply()
+    fun toldTrip(c: Context): String? = of(c).getString("trip_told", null)
+    fun setToldTrip(c: Context, v: String?) = of(c).edit().putString("trip_told", v).apply()
+    fun skippedTrip(c: Context): String? = of(c).getString("trip_skipped", null)
+    fun setSkippedTrip(c: Context, v: String?) = of(c).edit().putString("trip_skipped", v).apply()
     /** Permission for notices is asked for once, the first time Riserva is open on the charger. */
     fun asked(c: Context) = of(c).getBoolean("asked_notices", false)
     fun setAsked(c: Context) = of(c).edit().putBoolean("asked_notices", true).apply()

@@ -63,6 +63,7 @@ class Reading : BroadcastReceiver() {
             val e = Model.estimate(c, latest)
             GaugeWidget.updateAll(c, e)
             Reserve.check(c, e)
+            TripNotice.check(c, e)
             Enough.check(c, e)
         }
     }
@@ -82,7 +83,8 @@ object Reserve {
         if (e.reserve == was) return
         Prefs.setLit(c, e.reserve)
         if (!e.reserve) { nm.cancel(ID); return }
-        if (!Prefs.tell(c)) return
+        // A trip's own notice says the same with the way out of it (Trasferta): one notice, not two
+        if (!Prefs.tell(c) || TripNotice.speaks(c, e)) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reserve lamp", NotificationManager.IMPORTANCE_LOW).apply {
             description = "When you may run out before your usual charge"
         })
