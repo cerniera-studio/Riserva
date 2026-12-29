@@ -96,8 +96,8 @@ done
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down 330 --ez open true >/dev/null; sleep 5; shot words-how
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --ei down 900 >/dev/null; sleep 5; shot words-charging
 # Trasferta: the day's line with the hours away, and the Trips settings
-for d in 560 1500 1800; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 5; shot trip-page-$d
+for d in 760 1000 1500; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 9; shot trip-page-$d
 done
 adb shell wm size reset; adb shell wm density reset; sleep 3
 

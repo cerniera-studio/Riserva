@@ -58,7 +58,7 @@ data class Away(
     fun labels(clock: (Long) -> String): List<String> = when {
         !short || left == null -> emptyList()
         emptyAt != null -> listOf("Riserva · empty by ${clock(emptyAt)}, still out", "Empty by ${clock(emptyAt)}, still out", "Empty by ${clock(emptyAt)}")
-        else -> listOf("Riserva · back ${clock(back)} · about ${left.toInt()}%", "Back ${clock(back)} · about ${left.toInt()}%")
+        else -> listOf("Riserva · back ${clock(back)}, about ${left.toInt()}%", "Back ${clock(back)}, about ${left.toInt()}%")
     }
 
     /** The notice: what will happen, then the trip and what to do. */

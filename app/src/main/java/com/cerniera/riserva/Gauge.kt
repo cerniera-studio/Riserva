@@ -107,7 +107,7 @@ object Gauge {
     fun resting(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow) {
         var big = minOf(h * 0.19f, w * 0.26f)
         // With a trip's line as well, the figures give a little until everything stands in the pane
-        if (e.away != null) while (big > h * 0.12f && big * 3.02f + said(c, Canvas(), 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * 0.8f > h) big *= 0.96f
+        if (e.away != null) while (big > h * 0.1f && big * 3.44f + said(c, Canvas(), 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * 0.95f > h) big *= 0.96f
         var y = figure(c, cv, 0f, 0f, "MAIN SCREEN", e.hoursMain, e.learnedMain, big, ink, muted)
         y = figure(c, cv, 0f, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
         y = said(c, cv, 0f, y + big * 0.42f, w, small(c, big), e, ink, muted, flow)
@@ -189,17 +189,22 @@ object Gauge {
             name(e.level, "${e.level.toInt()}% now", if (flow.drain == null) ink else muted)
             val a = e.away?.takeIf { it.short && flow.drain == null }
             a?.top?.let { name(it.to.toFloat(), "charge to ${it.to}%", Kit.CHAMPAGNE) }
-            mark(e)?.let { name(it, if (a != null) "${it.toInt()}% back at ${clock(a.back)}" else "${it.toInt()}% by ${clock(e.finish!!.next!!)}", if (e.reserve) Kit.Fixed.ROSSO else if (a != null) AMBER else Kit.CHAMPAGNE) }
+            mark(e)?.let { name(it, if (a != null) "${it.toInt()}% back at ${clock(a.back)}" else "${it.toInt()}% by ${clock(e.finish!!.next!!)}", if (e.reserve) Kit.Fixed.ROSSO else if (a != null) ink else Kit.CHAMPAGNE) }
             return
         }
-        f.enoughLevel?.takeIf { it <= f.top }?.let { name(it, f.enoughAt?.takeIf { !f.done }?.let { t -> "enough at ${clock(t)}" } ?: "enough", Kit.CHAMPAGNE) }
+        // Short for a trip, the mark is the trip's (Trasferta), as the words are
+        if (trip(e) != null) mark(e)?.let { name(it, "enough for your trip", Kit.CHAMPAGNE) }
+        else f.enoughLevel?.takeIf { it <= f.top }?.let { name(it, f.enoughAt?.takeIf { !f.done }?.let { t -> "enough at ${clock(t)}" } ?: "enough", Kit.CHAMPAGNE) }
         if (f.top < 100f) name(f.top, "stops at ${f.top.toInt()}%", muted)
         name(e.level, "${e.level.toInt()}%", ink)
         f.since?.let { name(f.from, clock(it), muted) }
     }
 
     /** The level cut into the tank's wall: enough on the charger; off it, what will be left at the next usual charge. */
-    fun mark(e: Estimate): Float? = if (e.fill != null) e.fill.enoughLevel?.takeIf { it <= e.fill.top } else (if (e.away?.short == true) e.away.left else e.finish?.arrival?.level)?.takeIf { it >= 1f }
+    fun mark(e: Estimate): Float? = if (e.fill != null) trip(e) ?: e.fill.enoughLevel?.takeIf { it <= e.fill.top } else (if (e.away?.short == true) e.away.left else e.finish?.arrival?.level)?.takeIf { it >= 1f }
+
+    /** On the charger and short for a trip: the level that settles it. */
+    private fun trip(e: Estimate): Float? = e.away?.takeIf { it.filling(::clock) != null }?.top?.to?.toFloat()
 
     /** Green while it fills, the charge's own colour on today's line; champagne once there is enough. */
     private fun bead(f: Fill) = if (f.done) Kit.CHAMPAGNE else if (f.short) AMBER else Kit.GOOD
@@ -276,7 +281,7 @@ object Gauge {
             p.color = 0xFF000000.toInt(); p.shader = sh
         }
         cv.drawRect(liquid, p)
-        e.fill?.let { putBack(cv, inner, liquid, it, vertical, ink, flow, wall) } ?: mark(e)?.let { kept(cv, inner, it, vertical, wall, flow.level) }
+        e.fill?.let { putBack(cv, inner, liquid, it, mark(e), vertical, ink, flow, wall) } ?: mark(e)?.let { kept(cv, inner, it, vertical, wall, flow.level) }
         // The top-up a trip needs (Trasferta): the empty glass above the liquid, ruled in champagne up to where to fill it
         e.away?.top?.takeIf { e.fill == null && flow.drain == null && flow.level == null }?.let { topUp(cv, inner, e.level, it.to.toFloat(), vertical, wall) }
         // The meniscus: a fine bright line where the liquid meets the air
@@ -341,7 +346,7 @@ object Gauge {
      * what has been put back, a slow light climbs the new charge to the surface, a fine line crosses at
      * enough, and the space past where this phone stops charging is closed off.
      */
-    private fun putBack(cv: Canvas, inner: RectF, liquid: RectF, f: Fill, vertical: Boolean, ink: Int, flow: Flow, wall: Float) {
+    private fun putBack(cv: Canvas, inner: RectF, liquid: RectF, f: Fill, enough: Float?, vertical: Boolean, ink: Int, flow: Flow, wall: Float) {
         fun at(level: Float) = (level / 100f).coerceIn(0f, 1f).let { if (vertical) inner.bottom - inner.height() * it else inner.left + inner.width() * it }
         fun band(a: Float, b: Float) = if (vertical) cv.drawRect(inner.left, minOf(a, b), inner.right, maxOf(a, b), p) else cv.drawRect(minOf(a, b), inner.top, maxOf(a, b), inner.bottom, p)
         val from = at(f.from); val surface = if (vertical) liquid.top else liquid.right
@@ -366,7 +371,7 @@ object Gauge {
             p.color = withAlpha(ink, 0.16f); band(at(f.top), at(100f))
             p.color = withAlpha(ink, 0.5f); band(at(f.top) - wall * 0.25f, at(f.top) + wall * 0.25f)
         }
-        f.enoughLevel?.takeIf { it <= f.top }?.let {
+        enough?.let {
             // Champagne over the empty glass, dark once the liquid has passed it
             p.color = if (f.level >= it) 0xB0352410.toInt() else withAlpha(Kit.CHAMPAGNE, 0.9f)
             band(at(it) - wall * 0.3f, at(it) + wall * 0.3f)
@@ -417,6 +422,8 @@ object Gauge {
         p.color = if (e.reserve) ink else muted
         val words = when {
             e.charging -> "Charging · ${e.level.toInt()}%"
+            // Before a trip the way out is the plug, not the cover
+            e.reserve && e.away?.short == true && !e.away.out -> "Reserve: charge before you go"
             e.reserve -> "Reserve: stay folded"
             else -> "${e.level.toInt()}% left"
         }

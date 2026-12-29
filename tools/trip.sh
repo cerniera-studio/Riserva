@@ -64,8 +64,9 @@ adb shell dumpsys battery unplug; adb shell dumpsys battery set level 50
 adb shell am broadcast -n $PKG/.Reading -a $PKG.READING --el t "$now" --es state cover --ei level 50 --ei charge 0 --ei current -400000 --ez charging false >/dev/null; sleep 6
 adb shell dumpsys notification --noredact | grep -A60 "pkg=$PKG" | grep -E "android.(title|text)=|Not this time" | sort -u | tee trip-notice.txt; cat trip-notice.txt >> trip.txt
 grep -Eq "back at|before you.re back" trip-notice.txt && say "::notice::The trip's notice: $(grep android.title trip-notice.txt | grep -i back | head -1)" || say "::error::No notice for the trip"
+# Before Riserva is opened: it would read the emulator's own full battery and rightly take the notice back
+adb shell cmd statusbar expand-notifications; sleep 3; shot trip-real-notice; adb shell cmd statusbar collapse
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6; shot trip-real
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ei down 1500 >/dev/null; sleep 6; shot trip-real-settings
-adb shell cmd statusbar expand-notifications; sleep 3; shot trip-real-notice; adb shell cmd statusbar collapse
 adb shell cmd alarm set-timezone Etc/GMT
 exit 0
