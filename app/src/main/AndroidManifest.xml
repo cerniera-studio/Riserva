@@ -9,6 +9,8 @@
         <package android:name="com.fergusonconsultancy.foldtaskbar" />
         <!-- Fold Widgets' look (finish and corners), as Nodo and Dorso read it (22 Nov 2026) -->
         <package android:name="com.fergusonconsultancy.foldwidgets" />
+        <!-- Solco goes still while the reserve lamp is lit (Quiete, 31 Dec 2026) -->
+        <package android:name="com.fergusonconsultancy.solco" />
         <!-- The names of the apps in the readings (Consumo, 23 Dec 2026) -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -67,6 +69,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/gauge_widget" />
         </receiver>
+        <!-- Whether the reserve lamp is lit, for Solco (Quiete, 31 Dec 2026); family only, checked in code -->
+        <provider
+            android:name=".LampProvider"
+            android:authorities="com.cerniera.riserva.lamp"
+            android:exported="true" />
         <!-- Cornice (24 Dec 2026): where this app's widget put its words, for Collaudo's walk of the home screens.
              Answered to Collaudo alone, known by its signing certificate (checked in the provider) -->
         <provider

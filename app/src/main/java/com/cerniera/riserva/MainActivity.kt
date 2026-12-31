@@ -399,7 +399,7 @@ class MainActivity : Activity() {
 
     private fun forget() {
         Sheet.show(this, "Forget the readings", action = "Forget" to { sheet ->
-            Store.forget(this); Prefs.setLit(this, false); sheet.dismiss(); render()
+            Store.forget(this); Lamp.set(this, false); sheet.dismiss(); render()
         }) { sheet ->
             sheet.body.addView(text("This deletes the last two weeks of readings. The figures return after about 20 minutes on each screen, and in each app. Your usual charge times take at least three days.", 14f, Kit.MUTED))
         }
@@ -410,7 +410,7 @@ class MainActivity : Activity() {
         val NOTES = listOf(
             "Two figures, one battery" to "Each figure is how long the charge would last on that screen alone. Using either screen lowers both.",
             "Your usual charge" to "Riserva learns the times you usually charge from the last seven days. There can be more than one, and it looks ahead to the next. The mark on the tank is what will be left by then.",
-            "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%. Its notification names the change that would give you the most time.",
+            "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%. Its notification names the change that would give you the most time. If Solco is your wallpaper, it goes still while the lamp is lit.",
             "Trips" to "When an event in your diary has a place, a line says when you'll be back and with how much charge. It counts the drive both ways and your usual use at those hours. If you'd be back with under 10%, or under 15% after missing a usual charge, it says how long to charge before you go, and the ruled part of the tank shows how far to fill it.",
             "Each app" to "The list shows how long the charge would last in each app on the main screen: the three that use most, and the one that uses least. Amber uses a lot more than your usual. Tap one to see what it would leave by your next usual charge. Anything running in the background counts towards the app you have open.",
             "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",

@@ -81,7 +81,7 @@ object Reserve {
         val nm = c.getSystemService(NotificationManager::class.java)
         val was = Prefs.lit(c)
         if (e.reserve == was) return
-        Prefs.setLit(c, e.reserve)
+        Lamp.set(c, e.reserve)
         if (!e.reserve) { nm.cancel(ID); return }
         // A trip's own notice says the same with the way out of it (Trasferta): one notice, not two
         if (!Prefs.tell(c) || TripNotice.speaks(c, e)) return
