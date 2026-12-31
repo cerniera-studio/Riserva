@@ -48,7 +48,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Trasferta: trips
 
-- [ ] With Fold Widgets updated and opened once, Settings, Trips names your next event with a place, with sensible times out and back
+- [x] With Fold Widgets updated and opened once, Settings, Trips names your next event with a place, with sensible times out and back
 - [ ] An Arsenal match is never named there, and your next real event is found behind it
 - [ ] With enough charge for a trip, the gauge says "Back … with about …%" under the usual charge
 - [ ] Before a trip that would leave you short, the notice comes hours ahead, and Spia lights
