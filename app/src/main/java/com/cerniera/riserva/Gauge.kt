@@ -284,8 +284,9 @@ object Gauge {
         e.fill?.let { putBack(cv, inner, liquid, it, mark(e), vertical, ink, flow, wall) } ?: mark(e)?.let { kept(cv, inner, it, vertical, wall, flow.level) }
         // The top-up a trip needs (Trasferta): the empty glass above the liquid, ruled in champagne up to where to fill it
         e.away?.top?.takeIf { e.fill == null && flow.drain == null && flow.level == null }?.let { topUp(cv, inner, e.level, it.to.toFloat(), vertical, wall) }
-        // What the screen-off stretch took beyond the usual (Veglia): the glass it emptied, ruled in amber where it stood
-        e.lost?.takeIf { e.fill == null && flow.drain == null && flow.level == null && e.away?.top == null }?.let {
+        // What the screen-off stretch took beyond the usual (Veglia): the glass it emptied, ruled in amber where it
+        // stood. Charged since, that glass is full again and the words say it alone
+        e.lost?.takeIf { e.fill == null && e.level <= it.stretch.to + 1f && flow.drain == null && flow.level == null && e.away?.top == null }?.let {
             topUp(cv, inner, it.stretch.to, minOf(it.stretch.to + it.beyond, 100f), vertical, wall, AMBER) }
         // The meniscus: a fine bright line where the liquid meets the air
         p.shader = null; p.color = withAlpha(0xFFFFFFFF.toInt(), 0.55f)
@@ -707,7 +708,9 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
         val width = MeasureSpec.getSize(w)
         val more = estimate?.let { it.fill == null && (it.away != null || it.lost != null) } == true
         val height = if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h)
-            else (if (part == Gauge.Part.WORDS) minOf(((if (more) 420 else 360) * resources.displayMetrics.density).toInt(), width * (if (more) 21 else 18) / 20) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
+            else (if (part == Gauge.Part.WORDS) minOf(((if (more) 420 else 360) * resources.displayMetrics.density).toInt(), width * (if (more) 21 else 18) / 20) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2) +
+                // The amber line of a loss can take two rows on a narrow phone: the tank moves down rather than touch it
+                (if (estimate?.lost != null && estimate?.fill == null) (36 * resources.displayMetrics.density).toInt() else 0)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
         setMeasuredDimension(width, height)
     }
 

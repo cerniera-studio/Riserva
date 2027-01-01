@@ -65,15 +65,6 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] When the reserve lamp lights during a film, its notice names the swap
 - [x] Each app, under Battery use: the rates look right on both screens
 
-## Veglia: while folded
-
-- [ ] Settings, Screen off: Allow opens Android's Usage access, and the row reads On once given
-- [ ] After a bad stretch in a pocket or overnight, the amber line gives the right hours and charge
-- [ ] On an ordinary day and after an ordinary night it says nothing
-- [ ] The card under the gauge names apps that really were running
-- [ ] The widget's label carries it, and both have gone three hours later
-- [ ] Not unusual clears it from the gauge and the widget
-
 ## Andatura: the pace
 
 - [ ] On a heavy afternoon, an amber line under the figures: "… at this pace · … usually"

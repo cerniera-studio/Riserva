@@ -428,7 +428,7 @@ class MainActivity : Activity() {
         else if (kept.isEmpty()) row(Row(a, "No app was seen running", "A weak signal or a very cold or hot day can also do this."))
         else {
             // Three are enough to act on; the ones that run through every quiet night come last
-            kept.take(3).forEach { k -> row(Row(a, "${k.name} kept running", if (k.often) "It usually does" else "It doesn't usually", endValue(hm(k.ms / 3600_000f), if (k.often) Kit.MUTED else Kit.INK))) }
+            kept.take(3).forEach { k -> row(Row(a, "${k.name} kept running", if (k.often) "It usually does" else "It doesn't usually", endValue(hm((k.ms + 30_000L) / 3600_000f), if (k.often) Kit.MUTED else Kit.INK))) }
             if (kept.size > 3) row(Row(a, "${kept.size - 3} more kept running", kept.drop(3).joinToString(", ") { it.name }))
         }
         row(Row(a, "Not unusual?", kept?.firstOrNull()?.let { "Clears this, and lets ${it.name} pass the next two times." } ?: "Clears this one.", endValue("Clear  ›", Kit.CHAMPAGNE)) {
