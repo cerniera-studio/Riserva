@@ -203,17 +203,19 @@ class MainActivity : Activity() {
             val at = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             val level = when (k) { "low" -> 45f; "due" -> 31f; else -> 64f }
             val arrival = when (k) { "ok" -> Arrival(22f, null, 40f); "heavy" -> Arrival(14f, null, 30f); "low" -> Arrival(0f, at - 110 * 60_000L, 18f); else -> null }
-            return e.copy(apps = madeUp(), swap = null, level = level, charging = false, main = Rate(11f, 20f), cover = Rate(4f, 20f), fill = null, usualDay = 5.5f,
+            return e.copy(apps = madeUp(), swap = null, level = level, charging = false, main = Rate(11f, 20f), cover = Rate(4f, 20f), fill = null,
                 pace = if (k == "heavy") Pace(21f, 9f, level) else null, wasLit = false,
                 finish = if (k == "learning") Finish(emptyList(), null, null, false, true) else Finish(listOf(0, 720), at, arrival, k == "due", false))
         }
         val kind = demo ?: return e
         trip = "list"
         val rate = Rate(11f, 20f); val need = 5.5f
-        val level = when (kind) { "done" -> 68f; "short" -> 62f; else -> 47f }
-        val f = Fill(now - 40 * 60_000L, 24f, level, rate.perHour, if (kind == "short") 8f else need, kind == "short", if (kind == "short") 80f else 100f,
-            if (kind == "filling") now + 25 * 60_000L else null, now + 70 * 60_000L)
-        return e.copy(apps = madeUp(), level = level, charging = true, main = rate, cover = Rate(4f, 20f), fill = f, usualDay = need, pace = null)
+        val level = when (kind) { "done" -> 68f; "short", "low" -> 62f; else -> 47f }
+        val to = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val f = Fill(now - 40 * 60_000L, 24f, level, rate.perHour, if (kind == "short") 8f else null, kind == "short", if (kind == "short") 80f else 100f,
+            if (kind == "filling") now + 25 * 60_000L else null, now + 70 * 60_000L,
+            until = to.takeIf { kind != "short" && kind != "none" }, goal = when (kind) { "short", "none" -> null; "low" -> 108f; else -> need * rate.perHour }, left = if (kind == "low") 4f else null)
+        return e.copy(apps = madeUp(), level = level, charging = true, main = rate, cover = Rate(4f, 20f), fill = f, pace = null)
     }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); Kit.follow(this); render() }
@@ -339,8 +341,9 @@ class MainActivity : Activity() {
 
         // ---- Enough for (Rifornimento, 18 Dec 2026)
         screen.section("Enough charge", Tier.APP)
-        screen.add(text("While charging, Riserva says when you'll have enough main-screen time. " +
-            (est.usualDay?.let { "You usually use ${hm(it)} between charges." } ?: "It is still learning how much you usually use."), 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        screen.add(text("While charging, Riserva says when there's enough to last to your next usual charge, with 10% to spare. " +
+            (est.finish?.times?.takeIf { it.isNotEmpty() }?.let { t -> "You usually charge around ${t.joinToString(" and ") { m -> "%02d:%02d".format(m / 60, m % 60) }}. " } ?: "It doesn't know when you usually charge yet. ") +
+            "Or pick how long you want on the main screen.", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
         val enough = Prefs.ENOUGH_CHOICES
         screen.add(Segmented(this, enough.map { it?.let { h -> "${h.toInt()} h" } ?: "Usual" }, enough.indexOf(Prefs.enoughHours(this)).coerceAtLeast(0)) {
             Prefs.setEnoughHours(this, enough[it]); read()
@@ -468,7 +471,7 @@ class MainActivity : Activity() {
             "Each app" to "The list shows how long the charge would last in each app on the main screen: the three that use most, and the one that uses least. Amber uses a lot more than your usual. Tap one to see what it would leave by your next usual charge. Anything running in the background counts towards the app you have open.",
             "While folded" to "If the battery loses at least 5% in an hour and a half or more with the screen off, and two and a half times your usual, an amber line says so for three hours. The ruled part of the tank is what went beyond the usual. With Usage access, Riserva names the apps that kept running. That doesn't prove they used the charge, but it's the place to look.",
             "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",
-            "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough for your usual use between charges.",
+            "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough to last to your next usual charge, counting both screens and the time the screen is off, with 10% to spare.",
             "How it learns" to "Fold Taskbar tells Riserva which screen is on, which app is open and the battery level. Recent days count most. Everything stays on this phone, and Forget the readings deletes it.",
         )
     }

@@ -5,8 +5,10 @@ package com.cerniera.riserva
  * the main-screen hours put back and the time there'll be enough for your usual day".
  *
  * [from] and [level] are the charge when the plug went in and now; [perHour] is the main screen's
- * learned rate, which turns charge into hours; [need] is the main-screen hours that count as enough,
- * the usual day or [chosen] in settings; [top] is where this phone stops charging (100, or the level
+ * learned rate, which turns charge into hours. Enough is the charge that lasts to the next usual charge,
+ * at [until], on both screens and with the screen off ([goal]; Job 45, 1 Jan 2027), or [need] main-screen
+ * hours where they were [chosen] in settings. It was the main-screen time between two charges, which came to
+ * 12 minutes for someone who charges often and lives on the cover. [top] is where this phone stops charging (100, or the level
  * One UI's battery protection has been seen to stop at).
  */
 data class Fill(
@@ -23,11 +25,15 @@ data class Fill(
     val topAt: Long?,
     /** How fast it is filling: [Rifornimento.work] a millisecond, where there is enough to go on. */
     val speed: Float? = null,
+    /** The usual charge it has to last to, the level that does it, and, where the top isn't enough, what would be left by then. */
+    val until: Long? = null,
+    val goal: Float? = null,
+    val left: Float? = null,
 ) {
     /** Main-screen hours put back since the plug went in. */
     val back get() = perHour?.let { (level - from).coerceAtLeast(0f) / it }
-    /** The level that holds enough, or null while the rate or the usual day is still being learned. */
-    val enoughLevel get() = if (perHour != null && need != null) need * perHour else null
+    /** The level that holds enough, or null while that is still being learned. */
+    val enoughLevel get() = if (chosen) { if (perHour != null && need != null) need * perHour else null } else goal
     val done get() = enoughLevel?.let { level >= it } == true
     /** There was already enough as the plug went in: nothing to announce. */
     val hadEnough get() = enoughLevel?.let { from >= it } == true
@@ -45,11 +51,21 @@ data class Fill(
         return perHour?.let { "$a · ${hm(level / it)} in total" } ?: a
     }
 
-    /** The answer: "Enough by 15:40 · your usual 5 h 30". */
+    /** The answer: "Enough by 15:40 · lasts to your 00:00 charge". */
     fun enough(clock: (Long) -> String): String {
-        if (perHour == null) return "Learning how much you use"
-        val n = need ?: return "Learning how much you use"
-        val what = if (chosen) "the ${hm(n)} you chose" else "your usual ${hm(n)}"
+        if (!chosen) {
+            if (goal == null || until == null) return "No usual charging time yet"
+            val to = clock(until)
+            return when {
+                done -> "Enough now · lasts to your $to charge"
+                short -> (if (full) "Full" else "Full" + (topAt?.let { " by ${clock(it)}" } ?: " at ${top.toInt()}%")) + " · " +
+                    if (left != null && left >= 1f) "about ${left.toInt()}% left by $to" else "won't last to your $to charge"
+                enoughAt != null -> "Enough by ${clock(enoughAt)} · lasts to your $to charge"
+                else -> "Enough at ${kotlin.math.ceil(goal).toInt()}% · lasts to your $to charge"
+            }
+        }
+        if (perHour == null || need == null) return "Learning how much you use"
+        val what = "the ${hm(need)} you chose"
         return when {
             done -> "Enough now · $what"
             short && full -> "Full · short of $what"
@@ -74,10 +90,6 @@ data class Fill(
 object Rifornimento {
     /** Off the charger (or on it) for less than this is a knock or a moved cable, not a day or a charge. */
     const val BUMP = 5 * 60_000L
-    /** A usual day: the last seven days, from at least three stretches of an hour or more off the charger. */
-    const val DAYS = 7
-    const val MIN_STINTS = 3
-    const val MIN_STINT = 3600_000L
     /** Charging held at one level this long has stopped there. */
     const val HELD = 20 * 60_000L
     private const val MAX_ON_GAP = 15 * 60_000L
@@ -100,44 +112,6 @@ object Rifornimento {
             i = j + 1
         }
         return out
-    }
-
-    /**
-     * Main-screen hours of a usual day: the median, over the last seven days, of the hours the main
-     * screen was used between unplugging and the next charge. A charge that went unseen still shows, as
-     * a rise in the level between two readings on battery, and ends a stretch too.
-     */
-    fun usualDay(all: List<Sample>, now: Long, cap: Double?): Float? {
-        val knocks = BooleanArray(all.size)
-        val charging = BooleanArray(all.size) { all[it].charging }
-        charges(all).forEach { c ->
-            for (k in c.first..c.last) if (!all[k].charging) charging[k] = true
-            if (all[minOf(c.last + 1, all.size - 1)].t - all[c.first].t <= BUMP && c.last + 1 < all.size)
-                for (k in c.first..c.last) { charging[k] = false; knocks[k] = true }
-        }
-        val stints = ArrayList<Float>()
-        var began: Long? = null; var main = 0L
-        fun close(at: Long) {
-            val b = began
-            if (b != null && at - b >= MIN_STINT && main > 0 && at >= now - DAYS * Store.DAY) stints += main / 3600_000f
-            main = 0L
-        }
-        for (k in 0 until all.size - 1) {
-            val a = all[k]; val b = all[k + 1]
-            when {
-                charging[k] && !charging[k + 1] -> { began = b.t; main = 0L }
-                !charging[k] && charging[k + 1] -> { close(b.t); began = null }
-                !charging[k] -> {
-                    val rise = Model.pct(b, cap) - Model.pct(a, cap)
-                    if (rise > 2.0 && !knocks[k] && !knocks[k + 1]) { close(a.t); began = b.t }
-                    else if (a.seat == Seat.MAIN && b.t - a.t in 1..MAX_ON_GAP) main += b.t - a.t
-                }
-            }
-        }
-        if (stints.size < MIN_STINTS) return null
-        stints.sort()
-        val m = stints.size / 2
-        return if (stints.size % 2 == 1) stints[m] else (stints[m - 1] + stints[m]) / 2f
     }
 
     /**
@@ -190,7 +164,7 @@ object Rifornimento {
      * The charge under way at the end of [samples] (oldest first), with [now] the reading this minute.
      * Null off the charger. [remaining] is Android's own time to full in ms, where it gives one.
      */
-    fun of(samples: List<Sample>, now: Sample, cap: Double?, level: Float, perHour: Float?, usual: Float?, chosen: Float?, remaining: Long?): Fill? {
+    fun of(samples: List<Sample>, now: Sample, cap: Double?, level: Float, perHour: Float?, ahead: Ahead?, chosen: Float?, remaining: Long?): Fill? {
         if (!now.charging) return null
         val all = if (samples.isEmpty() || now.t > samples.last().t) samples + now else samples
         val c = charges(all).lastOrNull()?.takeIf { it.last == all.size - 1 } ?: return null
@@ -201,7 +175,6 @@ object Rifornimento {
         val unseen = before != null && then!! < at - 1f && first.t - before.t > MAX_ON_GAP
         val from = minOf(at, then ?: at, level).coerceIn(0f, 100f)
         val top = top(all, level)
-        val need = chosen ?: usual
 
         // Points at full speed per ms: from the last half hour of this charge, else from Android's estimate
         val recent = all.subList(c.first, all.size).firstOrNull { it.charging && now.t - it.t <= 30 * 60_000L }
@@ -209,15 +182,24 @@ object Rifornimento {
             val l = Model.pct(it, cap).toFloat(); val dt = now.t - it.t
             if (dt >= 8 * 60_000L && level - l >= 1f) work(l, level) / dt else null
         } ?: remaining?.takeIf { it > 0 && level < 99.5f }?.let { work(level, 100f) / it }
-        fun reach(l: Float) = when {
+        fun exact(l: Float) = when {
             level >= l -> now.t
             speed == null -> null
-            // Rounded up to five minutes: a time to leave by, not a stopwatch
-            else -> (now.t + (work(level, l) / speed).toLong()).takeIf { it - now.t < 12 * 3600_000L }?.let { (it + FIVE - 1) / FIVE * FIVE }
+            else -> (now.t + (work(level, l) / speed).toLong()).takeIf { it - now.t < 12 * 3600_000L }
         }
-        val enough = if (perHour != null && need != null) need * perHour else null
-        return Fill(first.t.takeIf { !unseen }, from, level, perHour, need, chosen != null, top,
-            enough?.takeIf { it <= top }?.let(::reach), reach(top), speed)
+        // Rounded up to five minutes: a time to leave by, not a stopwatch
+        fun reach(l: Float) = exact(l)?.let { if (it == now.t) it else (it + FIVE - 1) / FIVE * FIVE }
+        // To the next usual charge, less the time still to be spent on this one. The two lean on each other, and settle at once
+        fun last(at: Long) = Traguardo.LOW + ahead!!.perHour * (ahead.line - at).coerceAtLeast(0L) / 3600_000f
+        val goal = if (chosen != null || ahead == null) null else {
+            var at = now.t
+            if (level < last(at)) for (i in 0 until 5) at = exact(minOf(last(at), top)) ?: break
+            last(at)
+        }
+        val left = if (goal != null && goal > top) top - (last(exact(top) ?: now.t) - Traguardo.LOW) else null
+        val enough = if (chosen != null) perHour?.let { chosen * it } else goal
+        return Fill(first.t.takeIf { !unseen }, from, level, perHour, chosen, chosen != null, top,
+            enough?.takeIf { it <= top }?.let(::reach), reach(top), speed, ahead?.line?.takeIf { goal != null }, goal, left)
     }
 
     private const val FIVE = 5 * 60_000L

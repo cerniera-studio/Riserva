@@ -93,8 +93,6 @@ data class Estimate(
     val pace: Pace? = null,
     /** Rifornimento (18 Dec 2026): the charge under way, on the charger only. */
     val fill: Fill? = null,
-    /** Main-screen hours of a usual day, once three have been seen. */
-    val usualDay: Float? = null,
     /** Traguardo (20 Dec 2026): the next usual charge and what will be left by then. */
     val finish: Finish? = null,
     /** Whether the lamp was lit at the last reading, so it doesn't flicker at the edge. */
@@ -180,11 +178,10 @@ object Model {
         val level = pct(now, cap).toFloat().coerceIn(0f, 100f)
         val main = rate(Seat.MAIN, LEARN_ON); val cover = rate(Seat.COVER, LEARN_ON); val off = rate(Seat.OFF, LEARN_OFF)
         val pace = Andatura.of(all, now, cap, level)
-        val usual = Rifornimento.usualDay(all, now.t, cap)
         val remaining = if (now.charging) runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrNull() else null
         val apps = Consumo.learn(all, now.t, cap) { AppNames.of(c, it) }
         val use = Consumo.inUse(all, now, cap, apps)
-        val fill = Rifornimento.of(all, now, cap, level, main?.perHour, usual, Prefs.enoughHours(c), remaining)
+        val fill = Rifornimento.of(all, now, cap, level, main?.perHour, if (now.charging) Traguardo.ahead(all, now, cap) else null, Prefs.enoughHours(c), remaining)
         val plain = Traguardo.of(all, now, cap, level, pace?.takeIf { it.heavy }, main?.perHour, cover?.perHour, off?.perHour, app = use?.perHour)
         val trip = Trips.next(c)
         val key = trip?.let(Trasferta::key)
@@ -195,7 +192,7 @@ object Model {
             raw[Seat.MAIN.ordinal].toFloat(), raw[Seat.COVER.ordinal].toFloat(), Prefs.reserveHours(c),
             Prefs.lastMeter(c).takeIf { it > 0 }, pace,
             // One forecast: with a trip ahead, the next usual charge is reached by way of it
-            fill, usual, away?.arrival?.let { plain.copy(arrival = it) } ?: plain, Prefs.lit(c),
+            fill, away?.arrival?.let { plain.copy(arrival = it) } ?: plain, Prefs.lit(c),
             apps, Consumo.swap(use, apps, level, cover?.perHour), away, Vigil.look(c, all, now, cap))
     }
 

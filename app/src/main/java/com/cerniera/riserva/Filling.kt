@@ -84,16 +84,16 @@ object Enough {
         if (!f.done || f.hadEnough || Prefs.toldEnough(c)) return
         Prefs.setToldEnough(c, true)
         if (!Prefs.tellEnough(c)) return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Enough for the day", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "While charging, when there is enough for your usual use"
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Enough charge", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "While charging, when there is enough to last to your next usual charge"
         })
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val what = if (f.chosen) "the ${hm(f.need)} you chose" else "your usual ${hm(f.need)}"
-        val words = "About ${hm(e.hoursMain)} left on the main screen."
+        val what = if (f.chosen) "enough for the ${hm(f.need)} you chose" else "enough to last to ${f.until?.let(::clock)}"
+        val words = (if (f.chosen) "" else "That's your next usual charge. ") + (e.hoursMain?.let { "About ${hm(it)} on the main screen from here." } ?: "")
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(Kit.Fixed.CHAMPAGNE)
-            .setContentTitle("Riserva: enough for $what")
+            .setContentTitle("Riserva: $what")
             .setContentText(words)
             .setStyle(Notification.BigTextStyle().bigText(words))
             .setContentIntent(open)
