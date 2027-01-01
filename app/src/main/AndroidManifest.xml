@@ -3,6 +3,8 @@
 
     <!-- The reserve lamp, as a quiet notification (so Spia can light it too) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Which apps kept running while the screen was off (Veglia, 1 Jan 2027). Given by hand in Android's settings, or not at all -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions" />
 
     <!-- Fold Taskbar reads the battery for Riserva: knowing it is installed -->
     <queries>

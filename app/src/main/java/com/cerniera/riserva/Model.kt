@@ -105,11 +105,18 @@ data class Estimate(
     val swap: Swap? = null,
     /** Trasferta (29 Dec 2026): the next trip in the diary, and the charge there will be when you're back. */
     val away: Away? = null,
+    /** Veglia (1 Jan 2027): a stretch with the screen off that lost far more than usual, for three hours after it. */
+    val lost: Lost? = null,
 ) {
     val hoursMain get() = main?.let { level / it.perHour }
     val hoursCover get() = cover?.let { level / it.perHour }
     /** The pace, only on a heavy day: most days the gauge says nothing about it. */
     val heavy get() = pace?.takeIf { !charging && it.heavy }
+    /**
+     * The gauge's amber line: what was lost with the screen off, or a heavy day's pace. One at a time, as
+     * the charge lost is what makes the last ninety minutes heavy, and would be said twice.
+     */
+    val amber: String? get() = lost?.takeIf { !charging }?.words(::clock) ?: heavy?.words()
     /**
      * The reserve lamp (Traguardo, 20 Dec 2026): lit when the next usual charge won't be reached with a
      * tenth of the tank left, and always under a tenth. Until there is a forecast it keeps the older rule:
@@ -189,7 +196,7 @@ object Model {
             Prefs.lastMeter(c).takeIf { it > 0 }, pace,
             // One forecast: with a trip ahead, the next usual charge is reached by way of it
             fill, usual, away?.arrival?.let { plain.copy(arrival = it) } ?: plain, Prefs.lit(c),
-            apps, Consumo.swap(use, apps, level, cover?.perHour), away)
+            apps, Consumo.swap(use, apps, level, cover?.perHour), away, Vigil.look(c, all, now, cap))
     }
 
     /** Today's readings, for the timeline: midnight to now. */

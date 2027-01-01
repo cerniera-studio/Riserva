@@ -47,9 +47,9 @@ object Gauge {
             val top = h * 0.08f
             val small = small(c, big).coerceAtMost(big * 0.45f)
             // The tank lies just under the figures and their lines, never stranded at the foot of a tall box
-            val lines = (if (flow.drain != null || e.finish?.words(::clock) != null) 1 else 0) + (if (e.heavy != null) 1 else 0)
+            val lines = (if (flow.drain != null || e.finish?.words(::clock) != null) 1 else 0) + (if (e.amber != null) 1 else 0)
             // A trip's line (Trasferta) can bring the words to four rows: those are measured, not guessed
-            val room = if (e.away == null) small * (if (lines == 2) 3.8f else 2.3f)
+            val room = if (e.away == null && e.lost == null) small * (if (lines == 2) 3.8f else 2.3f)
                 else said(c, Canvas(), 0f, 0f, w, small, e, ink, muted, Flow(drain = flow.drain)) + small * 1.1f
             val tankTop = minOf(h - tankH, top + big * 1.68f + room)
             tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink, flow = flow)
@@ -81,24 +81,24 @@ object Gauge {
         // An app's row touched: its answer stands where the forecast's does
         if (flow.drain != null) {
             y = line(c, cv, x, y, w, small, flow.drain.words, if (flow.drain.short) AMBER else Kit.CHAMPAGNE, ink)
-            if (e.heavy != null) y += small * 0.45f
+            if (e.amber != null) y += small * 0.45f
         } else {
             // The trip first when it is the news; when there is enough for it, quietly under the usual charge
             val away = e.away; val first = away?.short == true
             fun trip() { away?.let {
                 y = line(c, cv, x, y, w, small, it.words(::clock), if (!it.short) null else if (e.reserve) Kit.Fixed.ROSSO else AMBER, if (it.short) ink else muted)
-                if (e.heavy != null || first) y += small * 0.45f
+                if (e.amber != null || first) y += small * 0.45f
             } }
             if (first) trip()
             // Running out before you're back is said once: the usual charge after it adds nothing
             e.finish?.takeIf { !(first && it.arrival?.emptyAt != null) }?.let { f -> f.words(::clock)?.let {
                 val plain = f.arrival == null && !f.due
                 y = line(c, cv, x, y, w, small, it, if (plain) null else if (e.reserve) Kit.Fixed.ROSSO else Kit.CHAMPAGNE, if (plain) muted else ink)
-                if (e.heavy != null || (away != null && !first)) y += small * 0.45f
+                if (e.amber != null || (away != null && !first)) y += small * 0.45f
             } }
             if (!first) trip()
         }
-        e.heavy?.let { y = line(c, cv, x, y, w, small, it.words(), AMBER, ink) }
+        e.amber?.let { y = line(c, cv, x, y, w, small, it, AMBER, ink) }
         if (shown < 1f) cv.restore()
         return y
     }
@@ -106,8 +106,8 @@ object Gauge {
     /** At rest on the main screen, the words across the crease from the tank: figures, sentence, lamp. */
     fun resting(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow) {
         var big = minOf(h * 0.19f, w * 0.26f)
-        // With a trip's line as well, the figures give a little until everything stands in the pane
-        if (e.away != null) while (big > h * 0.1f && big * 3.44f + said(c, Canvas(), 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * 0.95f > h) big *= 0.96f
+        // With a trip's line as well, or what was lost with the screen off, the figures give a little until everything stands in the pane
+        if (e.away != null || e.lost != null) while (big > h * 0.1f && big * 3.44f + said(c, Canvas(), 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * 0.95f > h) big *= 0.96f
         var y = figure(c, cv, 0f, 0f, "MAIN SCREEN", e.hoursMain, e.learnedMain, big, ink, muted)
         y = figure(c, cv, 0f, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
         y = said(c, cv, 0f, y + big * 0.42f, w, small(c, big), e, ink, muted, flow)
@@ -284,6 +284,9 @@ object Gauge {
         e.fill?.let { putBack(cv, inner, liquid, it, mark(e), vertical, ink, flow, wall) } ?: mark(e)?.let { kept(cv, inner, it, vertical, wall, flow.level) }
         // The top-up a trip needs (Trasferta): the empty glass above the liquid, ruled in champagne up to where to fill it
         e.away?.top?.takeIf { e.fill == null && flow.drain == null && flow.level == null }?.let { topUp(cv, inner, e.level, it.to.toFloat(), vertical, wall) }
+        // What the screen-off stretch took beyond the usual (Veglia): the glass it emptied, ruled in amber where it stood
+        e.lost?.takeIf { e.fill == null && flow.drain == null && flow.level == null && e.away?.top == null }?.let {
+            topUp(cv, inner, it.stretch.to, minOf(it.stretch.to + it.beyond, 100f), vertical, wall, AMBER) }
         // The meniscus: a fine bright line where the liquid meets the air
         p.shader = null; p.color = withAlpha(0xFFFFFFFF.toInt(), 0.55f)
         val m = wall * 0.9f
@@ -326,17 +329,17 @@ object Gauge {
     }
 
     /** Slanted rules from [level] to [to] and a line across at the top of them, inside the glass (the clip is the tank's). */
-    private fun topUp(cv: Canvas, inner: RectF, level: Float, to: Float, vertical: Boolean, wall: Float) {
+    private fun topUp(cv: Canvas, inner: RectF, level: Float, to: Float, vertical: Boolean, wall: Float, hue: Int = Kit.CHAMPAGNE) {
         if (to <= level) return
         fun at(l: Float) = (l / 100f).coerceIn(0f, 1f).let { if (vertical) inner.bottom - inner.height() * it else inner.left + inner.width() * it }
         val a = at(level); val b = at(to)
         val box = if (vertical) RectF(inner.left, b, inner.right, a) else RectF(a, inner.top, b, inner.bottom)
         val step = wall * 2.4f; val across = minOf(inner.width(), inner.height())
         cv.save(); cv.clipRect(box)
-        p.shader = null; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.BUTT; p.strokeWidth = wall * 0.55f; p.color = withAlpha(Kit.CHAMPAGNE, 0.5f)
+        p.shader = null; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.BUTT; p.strokeWidth = wall * 0.55f; p.color = withAlpha(hue, 0.5f)
         var x = box.left - box.height()
         while (x < box.right) { cv.drawLine(x, box.bottom, x + box.height(), box.top, p); x += step }
-        p.strokeWidth = (wall * 0.6f).coerceAtMost(across * 0.1f); p.color = Kit.CHAMPAGNE
+        p.strokeWidth = (wall * 0.6f).coerceAtMost(across * 0.1f); p.color = hue
         if (vertical) cv.drawLine(box.left, b, box.right, b, p) else cv.drawLine(b, box.top, b, box.bottom, p)
         cv.restore(); p.style = Paint.Style.FILL
     }
@@ -459,6 +462,8 @@ fun Gauge.widget(c: Context, cv: Canvas, full: com.cerniera.kit.Surface, e: Esti
         e.reserve -> e.finish?.labels(::clock)?.firstOrNull { l -> G.label(c, k, 0).measureText(l.uppercase()) <= w - 2 * pad } ?: "Reserve"
         // Rifornimento: on the charger the label carries the hours put back and when there's enough
         e.fill != null -> G.label(c, k, 0).let { lp -> e.fill.labels(::clock).let { l -> l.firstOrNull { lp.measureText(it.uppercase()) <= w - 2 * pad } ?: "Riserva" } }
+        // Veglia: what went with the screen off, while it is news
+        e.lost != null -> e.lost.labels().firstOrNull { l -> G.label(c, k, 0).measureText(l.uppercase()) <= w - 2 * pad } ?: "Riserva"
         else -> e.heavy?.let { pc ->
             val lp = G.label(c, k, 0)
             listOf("Riserva · ${hm(pc.hoursNow)} at this pace", "Riserva · quick pace").firstOrNull { lp.measureText(it.uppercase()) <= w - 2 * pad }
@@ -584,7 +589,7 @@ private fun Gauge.sliver(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e:
     }
     // The foot: what the gauge has to say, whole or not at all, over the charge itself
     var foot = h - pad
-    val says = (if (e.fill != null) e.fill.labels(::clock) else if (e.away?.short == true) e.away.labels(::clock) else e.finish?.labels(::clock)).orEmpty()
+    val says = (if (e.fill != null) e.fill.labels(::clock) else if (e.away?.short == true) e.away.labels(::clock) else if (e.lost != null && !e.reserve) e.lost.labels() else e.finish?.labels(::clock)).orEmpty()
         .map { it.removePrefix("Riserva · ").replaceFirstChar { ch -> ch.uppercase() } }  // The name is already at the head
     if (h >= 300f) {
         val sp = G.paint(c, 10.5f, if (e.reserve) s.ink(cx, foot - 10f) else s.muted(cx, foot - 10f), if (e.reserve) 600 else 500)
@@ -690,18 +695,19 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
     override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); move() }
 
     var estimate: Estimate? = null
-        set(v) { val tall = (field?.away != null) != (v?.away != null); field = v; if (tall) requestLayout(); move(); contentDescription = drain?.words ?: v?.let { said(it) }; invalidate() }
+        set(v) { val tall = (field?.away != null) != (v?.away != null) || (field?.lost != null) != (v?.lost != null); field = v; if (tall) requestLayout(); move(); contentDescription = drain?.words ?: v?.let { said(it) }; invalidate() }
 
     private fun said(e: Estimate) = e.let { it.fill?.let { f ->
             "Charging, ${it.level.toInt()} percent. Main screen ${f.figure()}, ${f.put(::clock)}. ${it.away?.filling(::clock) ?: f.enough(::clock)}. Cover screen ${hm(it.hoursCover)}".replace(" · ", ", ") } ?: "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" +
-            (it.finish?.words(::clock)?.let { s -> ". ${s.replace(" · ", ", ")}" } ?: "") + (it.away?.let { a -> ". ${a.trip.title}: ${a.words(::clock).replace(" · ", ", ")}" } ?: "") + (it.heavy?.let { pc -> ", ${pc.words().replace(" · ", ", ")}" } ?: "") + (if (it.reserve) ", reserve" else "") }
+            (it.finish?.words(::clock)?.let { s -> ". ${s.replace(" · ", ", ")}" } ?: "") + (it.away?.let { a -> ". ${a.trip.title}: ${a.words(::clock).replace(" · ", ", ")}" } ?: "") + (it.amber?.let { a -> ". ${a.replace(" · ", ", ")}" } ?: "") + (if (it.reserve) ", reserve" else "") }
 
     // Given a height by its pane, it takes it; in the cover's single column it asks for up to 300 dp. The words
     // alone ask for up to 360: they scroll with the page, which gives no height of its own
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
+        val more = estimate?.let { it.fill == null && (it.away != null || it.lost != null) } == true
         val height = if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h)
-            else (if (part == Gauge.Part.WORDS) minOf(((if (estimate?.away != null && estimate?.fill == null) 420 else 360) * resources.displayMetrics.density).toInt(), width * (if (estimate?.away != null && estimate?.fill == null) 21 else 18) / 20) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
+            else (if (part == Gauge.Part.WORDS) minOf(((if (more) 420 else 360) * resources.displayMetrics.density).toInt(), width * (if (more) 21 else 18) / 20) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
         setMeasuredDimension(width, height)
     }
 

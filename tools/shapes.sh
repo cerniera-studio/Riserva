@@ -74,6 +74,12 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
     adb exec-out screencap -p > "shot-trip-$kind-$name.png"
     check "Riserva, a trip ($kind), $name" | tee -a shapes.txt
   done
+  # Veglia (1 Jan 2027): the same shape after a stretch with the screen off that lost far too much
+  for kind in named ask none night trip charging; do
+    open_app "--es veglia $kind"; sleep 1
+    adb exec-out screencap -p > "shot-folded-$kind-$name.png"
+    check "Riserva, lost while folded ($kind), $name" | tee -a shapes.txt
+  done
   # Traguardo (20 Dec 2026): the same shape with the next usual charge ahead, from a made-up forecast
   for kind in ok low heavy learning; do
     open_app "--es traguardo $kind"; sleep 1
