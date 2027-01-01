@@ -4,5 +4,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="readings.csv" />
+        <!-- Veglia: the apps seen running in a stretch with the screen off -->
+        <exclude domain="sharedpref" path="veglia.xml" />
     </cloud-backup>
 </data-extraction-rules>

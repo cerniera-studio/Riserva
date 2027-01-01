@@ -86,6 +86,14 @@ for kind in short empty enough; do
   done
 done
 
+# Veglia (1 Jan 2027): the widget at every size, after a stretch with the screen off
+for kind in named night; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es veglia $kind >/dev/null; sleep 6; words "folded $kind"
+  for f in matrix-192x164 matrix-255x164 matrix-255x267 matrix-128x267 matrix-385x226 matrix-300x120 matrix-72x360 matrix-96x380 matrix-72x200 matrix-795x176; do
+    adb exec-out run-as $PKG cat files/$f.png > "shot-folded-$kind-$f.png" 2>/dev/null
+  done
+done
+
 bash tools/shapes.sh
 
 # The settings' words, on the cover at its own size (20 Dec 2026)
@@ -98,6 +106,10 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es r
 # Trasferta: the day's line with the hours away, and the Trips settings
 for d in 760 1000 1500; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 9; shot trip-page-$d
+done
+# Veglia: the card, Today's amber line and the settings
+for d in 330 1000 2100; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es veglia named --ei down $d >/dev/null; sleep 9; shot folded-page-$d
 done
 adb shell wm size reset; adb shell wm density reset; sleep 3
 
@@ -125,6 +137,31 @@ send 0 main 27 com.android.settings; sleep 2
 adb shell dumpsys notification --noredact | grep -A60 "pkg=$PKG" | grep -E "android.(title|text)=" | sort -u | tee notice.txt
 grep -q "On the cover, Settings would last" notice.txt && echo "::notice::The lamp's notice: $(grep android.text notice.txt | head -1)" || echo "::error::The lamp's notice names no swap"
 
+# Veglia, end to end: three quiet nights at 1% an hour, then 14% gone in two hours folded. From the readings alone
+: > folded.txt
+adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/readings.csv shared_prefs/veglia.xml
+now=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
+for d in 3 2 1; do send $(( d * 1440 + 5 )) cover 80; send $(( d * 1440 )) off 80; send $(( d * 1440 - 300 )) cover 75; send $(( d * 1440 - 310 )) cover 74; done
+send 131 cover 72; send 127 off 72; send 2 cover 58
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 7; shot folded-real
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > folded-ui.xml
+grep -q "Lost 14% while folded" folded-ui.xml && echo "::notice::Veglia: the loss is found in the readings" | tee -a folded.txt || echo "::error::Veglia: the loss was not found in the readings" | tee -a folded.txt
+grep -q "See which apps kept running" folded-ui.xml && echo "::notice::Veglia: it asks for Usage access only now" | tee -a folded.txt || echo "::error::Veglia: it doesn't ask to see the apps" | tee -a folded.txt
+# Allowed, the card names apps or says none was seen; cleared, it goes
+adb shell appops set $PKG GET_USAGE_STATS allow
+adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6; shot folded-allowed
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > folded-ui.xml
+grep -q "kept running\|No app was seen running" folded-ui.xml && ! grep -q "See which apps" folded-ui.xml && echo "::notice::Veglia: allowed, it looked" | tee -a folded.txt || echo "::error::Veglia: allowed, it still didn't look" | tee -a folded.txt
+adb shell input swipe 540 1500 540 900 300; sleep 1; tap_text "Not unusual?"; sleep 3; shot folded-cleared
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > folded-ui.xml
+grep -q "Not unusual?" folded-ui.xml && echo "::error::Veglia: Not unusual left it there" | tee -a folded.txt || echo "::notice::Veglia: cleared" | tee -a folded.txt
+# Android's own record: a timer going off in Clock runs a service in the foreground, and Riserva reads it
+adb shell am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 2 --ez android.intent.extra.alarm.SKIP_UI true; sleep 25
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez ran true >/dev/null; sleep 5
+adb exec-out run-as $PKG cat files/ran.txt | tee -a folded.txt
+grep -q "^allowed true" folded.txt || echo "::error::Veglia: Usage access wasn't read as given" | tee -a folded.txt
+grep -q " s$" folded.txt && echo "::notice::Veglia: Android's record names what ran" | tee -a folded.txt || echo "::warning::Veglia: nothing in Android's record to read here" | tee -a folded.txt
+
 # Consumo, end to end: Fold Taskbar itself names the app in front. Its newest build, of any branch
 if [ -n "$TASKBAR_APK" ] && [ -f "$TASKBAR_APK" ]; then
   adb install -r "$TASKBAR_APK"
@@ -144,4 +181,5 @@ adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
 if crashed; then echo "::error::Riserva crashed"; exit 1; fi
 if grep "::error::" trip.txt; then exit 1; fi
+if grep "::error::" folded.txt; then exit 1; fi
 if grep "OVER\|::error::" words-over.txt; then echo "::error::The widget's words run into one another: $(grep -c OVER words-over.txt)"; exit 1; fi

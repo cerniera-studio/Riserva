@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     /** On the main screen while charging: the words, across the crease from the tank. */
     private var words: GaugeView? = null
     private var filling = false
+    /** Whether the page shows a stretch lost (Veglia), so it goes on time. */
+    private var losing = false
     private val plug = object : android.content.BroadcastReceiver() {
         // The plug going in or out while Riserva is open changes the gauge there and then
         override fun onReceive(c: android.content.Context, i: Intent) { if (demo == null && line == null && Sample.plugged(this@MainActivity) != filling) read() }
@@ -47,6 +49,8 @@ class MainActivity : Activity() {
     private var trip: String? = null
     /** Test only: a made-up trip on the forecast above (`--es trasferta enough|short|past|empty|learning|charging`). */
     private var outing: String? = null
+    /** Test only: a made-up stretch with the screen off (`--es veglia named|ask|none|night|trip|charging`). */
+    private var vigil: String? = null
     /** Consumo (23 Dec 2026): the apps' own hours, under the gauge. */
     private var apps: AppList? = null
     /** The app whose row is touched, until it is touched again or a few seconds pass. */
@@ -59,7 +63,7 @@ class MainActivity : Activity() {
         // Each minute the figures follow the charge; nothing else moves, so nothing scrolls away
         override fun run() {
             val e = look()
-            if ((e.fill != null) != filling) read() else { gauge?.estimate = e; words?.estimate = e; apps?.show(e) }
+            if ((e.fill != null) != filling || (e.lost != null) != losing) read() else { gauge?.estimate = e; words?.estimate = e; apps?.show(e) }
             main.postDelayed(this, 60_000)
         }
     }
@@ -70,7 +74,11 @@ class MainActivity : Activity() {
         Kit.follow(this)
         GaugeWidget.measured(this, intent)
         if (debuggable()) { demo = intent?.getStringExtra("rifornimento"); line = intent?.getStringExtra("traguardo"); trip = intent?.getStringExtra("consumo"); if (trip != null && line == null) line = "ok"
-            outing = intent?.getStringExtra("trasferta"); if (outing == "charging") demo = "filling" else if (outing != null && line == null) line = "ok" }
+            outing = intent?.getStringExtra("trasferta"); if (outing == "charging") demo = "filling" else if (outing != null && line == null) line = "ok"
+            vigil = intent?.getStringExtra("veglia"); if (vigil == "trip") outing = "enough"; if (vigil == "charging") demo = "filling" else if (vigil != null && line == null) line = "ok"
+            // Test only: what Android's record says ran in the last ten minutes, as a file
+            if (intent?.getBooleanExtra("ran", false) == true) { val t = System.currentTimeMillis()
+                java.io.File(filesDir, "ran.txt").writeText("allowed ${Vigil.allowed(this)}\n" + Veglia.ran(Vigil.beats(this, t - Store.DAY, t), t - 600_000L, t).entries.joinToString("") { "${it.key} ${it.value / 1000} s\n" }) } }
         // Test only (22 Nov 2026): the widget at the family's size matrix and the picker's preview, as files
         if (intent?.getBooleanExtra("matrix", false) == true && debuggable()) {
             val e = look()
@@ -174,8 +182,16 @@ class MainActivity : Activity() {
         return a to if (k == "learning") null else Arrival((left - 2f).coerceAtLeast(0f), dry, null)
     }
 
+    /** A made-up stretch for the photographs, ending half an hour ago. */
+    private fun stretch(k: String): Lost {
+        val end = System.currentTimeMillis() - 30 * 60_000L; val mins = if (k == "night") 445 else 125
+        val much = if (k == "night") 31f else 14f
+        return Lost(Stretch(end - mins * 60_000L, end, mins / 60f, 66f + much, 66f, much, k != "night"), if (k == "night") 6f else 4f,
+            when (k) { "ask" -> null; "none" -> emptyList(); else -> listOf(Kept("a", "Bose Music", mins * 60_000L, false), Kept("b", "Google Maps", 52 * 60_000L, false), Kept("c", "Samsung Health", mins * 60_000L, true)) })
+    }
+
     private fun look(): Estimate {
-        val e = made()
+        val e = made().let { m -> vigil?.let { m.copy(lost = stretch(it)) } ?: m }
         val (a, arrival) = outing?.let(::evening) ?: return e
         return e.copy(away = a, level = if (e.fill != null) e.level else a.course.first().second, finish = e.finish?.let { f -> f.copy(arrival = arrival) })
     }
@@ -207,7 +223,7 @@ class MainActivity : Activity() {
     private fun render() {
         window.statusBarColor = Kit.GROUND; window.navigationBarColor = Kit.GROUND
         val est = look()
-        filling = est.fill != null
+        filling = est.fill != null; losing = est.lost != null
         val screen = Screen(this, "Riserva", "Galaxy Z Fold 8 Ultra")
         val panes = Panes(this, screen)
 
@@ -231,6 +247,9 @@ class MainActivity : Activity() {
             screen.add(gauge.apply { layoutParams = LinearLayout.LayoutParams(-1, px(300)) }, px(6))
             screen.add(power, px(14))
         }
+
+        // ---- Veglia (1 Jan 2027): what ran while the screen was off, under the line that says what was lost
+        est.lost?.let { screen.add(lost(it), px(if (panes.wide) 14 else 18)) }
 
         // ---- Consumo (23 Dec 2026): how long each app would last, straight under the gauge. On the charger
         // it folds away with Today and the rates; until two apps are known, a line says how far it has got
@@ -280,10 +299,11 @@ class MainActivity : Activity() {
         back?.let { screen.add(it, px(14)) }
         part("Today", Card(this).apply {
             setPadding(px(14), px(14), px(14), px(10))
-            addView(TimelineView(this@MainActivity).apply { samples = Model.today(this@MainActivity); away = est.away?.takeIf { !it.tomorrow } })
+            addView(TimelineView(this@MainActivity).apply { samples = Model.today(this@MainActivity); away = est.away?.takeIf { !it.tomorrow }; lost = est.lost })
             est.away?.takeIf { !it.tomorrow }?.let { a ->
                 addView(text("${a.trip.title}: out ${clock(a.trip.leaveBy)} to ${clock(a.back)}" + (if (a.top != null && a.emptyAt == null) ". The green line is with the top-up." else ""), 12f, Kit.MUTED).apply { setPadding(px(4), px(6), 0, 0) })
             }
+            est.lost?.let { addView(text("The amber line is the ${Math.round(it.stretch.lost)}% lost ${if (it.stretch.folded) "while folded" else "with the screen off"}.", 12f, Kit.MUTED).apply { setPadding(px(4), px(6), 0, 0) }) }
             addView(legend())
         })
 
@@ -353,6 +373,17 @@ class MainActivity : Activity() {
                 }))
         }, px(14))
 
+        // ---- Screen off (Veglia, 1 Jan 2027)
+        screen.section("Screen off", Tier.APP)
+        screen.add(Card(this).apply {
+            row(Row(this@MainActivity, "Tell me when it loses too much", "When the phone loses far more than usual while folded, or with the screen off, the gauge and the widget say so for three hours.",
+                Toggle(this@MainActivity, Vigil.on(this@MainActivity)) { on -> Vigil.setOn(this@MainActivity, on); read() }))
+            val open = Vigil.allowed(this@MainActivity)
+            row(Row(this@MainActivity, "Name the apps that kept running", if (open) "Android's Usage access is on. Riserva looks only after a loss, and what it reads stays on this phone."
+                else "Needs Android's Usage access. Riserva looks only after a loss, and what it reads stays on this phone.",
+                endValue(if (open) "On  ›" else "Allow  ›", Kit.CHAMPAGNE)) { Vigil.ask(this@MainActivity) })
+        })
+
         // ---- The reserve lamp
         screen.section("Reserve lamp", Tier.APP)
         val choices = Prefs.RESERVE_CHOICES
@@ -388,6 +419,24 @@ class MainActivity : Activity() {
         panes.record(root, mapOf("gauge" to gauge, "power" to power) + (words?.let { mapOf("words" to it) } ?: emptyMap()))
     }
 
+    /** The stretch in full: when, against the usual, the apps that kept running, and a way to say it was nothing. */
+    private fun lost(l: Lost) = Card(this).apply {
+        val s = l.stretch; val a = this@MainActivity
+        row(Row(a, l.head(), "${clock(s.start)} to ${clock(s.end)}. You would usually lose ${if (Math.round(l.usual) < 1) "under 1%" else "about ${l.usually()}"} in that time."))
+        val kept = l.kept
+        if (kept == null) row(Row(a, "See which apps kept running", "Allow Usage access and Riserva names them, for this loss too.", endValue("Allow  ›", Kit.CHAMPAGNE)) { Vigil.ask(a) })
+        else if (kept.isEmpty()) row(Row(a, "No app was seen running", "A weak signal or a very cold or hot day can also do this."))
+        else {
+            // Three are enough to act on; the ones that run through every quiet night come last
+            kept.take(3).forEach { k -> row(Row(a, "${k.name} kept running", if (k.often) "It usually does" else "It doesn't usually", endValue(hm((k.ms + 30_000L) / 3600_000f), if (k.often) Kit.MUTED else Kit.INK))) }
+            if (kept.size > 3) row(Row(a, "${kept.size - 3} more kept running", kept.drop(3).joinToString(", ") { it.name }))
+        }
+        row(Row(a, "Not unusual?", kept?.firstOrNull()?.let { "Clears this, and lets ${it.name} pass the next two times." } ?: "Clears this one.", endValue("Clear  ›", Kit.CHAMPAGNE)) {
+            if (vigil != null) vigil = null else Vigil.clear(a, l)
+            read()
+        })
+    }
+
     private fun legend() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(px(4), px(8), 0, 0)
@@ -399,7 +448,7 @@ class MainActivity : Activity() {
 
     private fun forget() {
         Sheet.show(this, "Forget the readings", action = "Forget" to { sheet ->
-            Store.forget(this); Lamp.set(this, false); sheet.dismiss(); render()
+            Store.forget(this); Vigil.forget(this); Lamp.set(this, false); sheet.dismiss(); render()
         }) { sheet ->
             sheet.body.addView(text("This deletes the last two weeks of readings. The figures return after about 20 minutes on each screen, and in each app. Your usual charge times take at least three days.", 14f, Kit.MUTED))
         }
@@ -413,6 +462,7 @@ class MainActivity : Activity() {
             "The reserve lamp" to "It lights when you would reach your next usual charge with under 10%, and always when the battery is under 10%. Its notification names the change that would give you the most time. If Solco is your wallpaper, it goes still while the lamp is lit.",
             "Trips" to "When an event in your diary has a place, a line says when you'll be back and with how much charge. It counts the drive both ways and your usual use at those hours. If you'd be back with under 10%, or under 15% after missing a usual charge, it says how long to charge before you go, and the ruled part of the tank shows how far to fill it.",
             "Each app" to "The list shows how long the charge would last in each app on the main screen: the three that use most, and the one that uses least. Amber uses a lot more than your usual. Tap one to see what it would leave by your next usual charge. Anything running in the background counts towards the app you have open.",
+            "While folded" to "If the battery loses at least 5% in an hour and a half or more with the screen off, and two and a half times your usual, an amber line says so for three hours. The ruled part of the tank is what went beyond the usual. With Usage access, Riserva names the apps that kept running. That doesn't prove they used the charge, but it's the place to look.",
             "Heavy days" to "An amber line shows how long is left at today's pace, beside your usual. It appears when the last 90 minutes used at least a third more battery than usual.",
             "On the charger" to "The main figure is the time added since you plugged in. The line beneath says when there will be enough for your usual use between charges.",
             "How it learns" to "Fold Taskbar tells Riserva which screen is on, which app is open and the battery level. Recent days count most. Everything stays on this phone, and Forget the readings deletes it.",

@@ -19,6 +19,9 @@ class TimelineView(c: Context) : View(c) {
     /** The trip ahead (Trasferta, 29 Dec 2026): the hours away ruled across the day, and the charge as it will fall. */
     var away: Away? = null
         set(v) { field = v; invalidate() }
+    /** The stretch that lost far more than usual (Veglia, 1 Jan 2027): its part of the line, in amber. */
+    var lost: Lost? = null
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), context.px(170))
@@ -94,6 +97,16 @@ class TimelineView(c: Context) : View(c) {
             p.color = colour(a)
             p.strokeWidth = context.px(if (a.seat == Seat.OFF && !a.charging) 1.5f else 2.6f).toFloat()
             cv.drawLine(x(a.t), y(a.level), x(b.t), y(b.level), p)
+        }
+        // Over the faint line of the screen off. One begun last night comes in from the left edge at the charge it had by midnight
+        lost?.stretch?.takeIf { it.end > day }?.let { s ->
+            val t = maxOf(s.start, day)
+            val l = s.from + (s.to - s.from) * (t - s.start) / (s.end - s.start).toFloat()
+            fun ly(v: Float) = padT + h * (1f - v / 100f)
+            p.color = withAlpha(Gauge.AMBER, 0.22f); p.strokeWidth = context.px(9).toFloat()
+            cv.drawLine(x(t), ly(l), x(s.end), ly(s.to), p)
+            p.color = Gauge.AMBER; p.strokeWidth = context.px(3).toFloat()
+            cv.drawLine(x(t), ly(l), x(s.end), ly(s.to), p)
         }
     }
 }

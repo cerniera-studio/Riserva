@@ -195,7 +195,7 @@ class GaugeWidget : AppWidgetProvider() {
                         val pic = picture(c, id, bw, bh, d * up * k, e, look)
                         setImageViewBitmap(R.id.picture, pic)
                         com.cerniera.kit.Cornice.hang(c, this, id, s, "Riserva", com.cerniera.kit.Cornice.part("picture", pic, d * up * k, com.cerniera.kit.CorniceRules.Fit.STRETCH))
-                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: "") +
+                        setContentDescription(R.id.picture, "Riserva: main screen ${hm(e.hoursMain)}, cover ${hm(e.hoursCover)}" + (e.lost?.let { ", ${it.head().replaceFirstChar { ch -> ch.lowercase() }}" } ?: e.heavy?.let { ", ${hm(it.hoursNow)} at this pace" } ?: "") +
                             (e.fill?.let { ", charging, ${it.figure()}, ${it.enough(::clock)}" } ?: ""))
                         // Each widget's own tap, carrying its id: the tap's bounds measure the widget
                         setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, id,
