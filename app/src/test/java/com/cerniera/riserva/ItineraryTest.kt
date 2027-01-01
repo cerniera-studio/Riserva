@@ -29,10 +29,11 @@ class ItineraryTest {
     }
 
     @Test fun `what it comes to`() {
-        fun v(x: Away?, now: Long = at(12, 8)) = Itinerary.verdict(t, x, now, clock)
+        fun v(x: Away?, now: Long = at(12, 8), plugged: Boolean = false) = Itinerary.verdict(t, x, now, plugged, clock)
         assertEquals("You have enough charge", v(a).head)
-        val low = v(a.copy(left = 6f, short = true, top = TopUp(95, 20, false, false)))
+        val low0 = a.copy(left = 6f, short = true, top = TopUp(95, 20, false, false)); val low = v(low0)
         assertEquals("You'd get home with only 6%", low.head); assertEquals("Charge for 20 min before you go.", low.words); assertTrue(low.short)
+        assertEquals("Enough for your trip by 12:25 · back 15:27.", v(low0.copy(enoughAt = at(12, 25)), plugged = true).words)
         assertEquals("You'd run out at about 14:05", v(a.copy(left = 0f, emptyAt = at(14, 5), short = true)).head)
         assertEquals("Too early to say", v(null, at(0, 10)).head)
         assertEquals("You usually charge before this", v(null).head)

@@ -363,7 +363,7 @@ class MainActivity : Activity() {
         })
         else {
             val day = { t: Long -> java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
-            screen.add(tripCard(next, est.away, Prefs.skippedTrip(this) != Trasferta.key(next), day(next.leaveBy) > day(System.currentTimeMillis())) { on ->
+            screen.add(tripCard(next, est.away, Prefs.skippedTrip(this) != Trasferta.key(next), day(next.leaveBy) > day(System.currentTimeMillis()), est.fill != null) { on ->
                 Prefs.setSkippedTrip(this, if (on) null else Trasferta.key(next)); read()
             })
         }

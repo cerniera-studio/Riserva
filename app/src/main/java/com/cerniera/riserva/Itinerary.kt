@@ -35,16 +35,16 @@ object Itinerary {
         return (if (t1 == t0) l1 else l0 + (l1 - l0) * (at - t0) / (t1 - t0)).toInt()
     }
 
-    /** What it comes to, and whether that needs doing something about. */
+    /** What it comes to, and whether that needs doing something about. On the charger the words are when there'll be enough. */
     data class Verdict(val head: String, val words: String?, val short: Boolean)
 
-    fun verdict(t: Trip, a: Away?, now: Long, clock: (Long) -> String): Verdict = when {
+    fun verdict(t: Trip, a: Away?, now: Long, charging: Boolean, clock: (Long) -> String): Verdict = when {
         a == null && t.leaveBy - now > Trasferta.AHEAD -> Verdict("Too early to say", "Riserva works out the charge from 12 hours before you leave.", false)
         // The only other silence: a usual charge comes first
         a == null -> Verdict("You usually charge before this", "Riserva works out the trip after that charge.", false)
         a.left == null -> Verdict("Still learning", "Riserva needs three days of readings to work out the charge.", false)
         !a.short -> Verdict("You have enough charge", "No need to top up for this trip.", false)
         else -> Verdict(if (a.emptyAt != null) "You'd run out at about ${clock(a.emptyAt)}" else "You'd get home with only ${a.left.toInt()}%",
-            (a.filling(clock) ?: a.top?.words()?.replaceFirstChar(Char::uppercase) ?: if (a.out) "Charge while you're out if you can" else null)?.let { "$it." }, true)
+            (a.takeIf { charging }?.filling(clock) ?: a.top?.words()?.replaceFirstChar(Char::uppercase) ?: if (a.out) "Charge while you're out if you can" else null)?.let { "$it." }, true)
     }
 }

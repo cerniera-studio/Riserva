@@ -19,7 +19,7 @@ import com.cerniera.kit.withAlpha
  * The next trip as a road (Job 34, 1 Jan 2027): leave, arrive, finish, home, with the charge at each. Dashes are
  * the drives and the solid part is the event, so the two halves of being out are told apart without a word.
  */
-fun Context.tripCard(t: com.cerniera.kit.Trip, a: Away?, counted: Boolean, tomorrow: Boolean, change: (Boolean) -> Unit): View = Card(this).apply {
+fun Context.tripCard(t: com.cerniera.kit.Trip, a: Away?, counted: Boolean, tomorrow: Boolean, charging: Boolean, change: (Boolean) -> Unit): View = Card(this).apply {
     val c = this@tripCard
     val steps = Itinerary.steps(t, a)
     val road = LinearLayout(c).apply {
@@ -47,7 +47,7 @@ fun Context.tripCard(t: com.cerniera.kit.Trip, a: Away?, counted: Boolean, tomor
         }
     }
     row(road)
-    if (counted) Itinerary.verdict(t, a, System.currentTimeMillis(), ::clock).let { v ->
+    if (counted) Itinerary.verdict(t, a, System.currentTimeMillis(), charging, ::clock).let { v ->
         row(Row(c, v.head, v.words).apply { if (v.short) titleView.setTextColor(Gauge.AMBER) })
     }
     row(Row(c, "Count this trip", if (counted) "Turn off if you're not going, or not taking the phone" else "Left out of everything Riserva says", Toggle(c, counted) { change(it) }))
