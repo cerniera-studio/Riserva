@@ -43,6 +43,9 @@ data class Finish(
  */
 data class Arrival(val level: Float, val emptyAt: Long?, val folded: Float?)
 
+/** The next usual charge after the one under way, and what the hours to it usually use, in points an hour. */
+data class Ahead(val line: Long, val perHour: Float)
+
 object Traguardo {
     /** Arriving with less than this lights the lamp, and so does having less than this now. */
     const val LOW = 10f
@@ -141,6 +144,34 @@ object Traguardo {
         val a = Instant.ofEpochMilli(minOf(from, to - HOUR)).atZone(zone); val b = Instant.ofEpochMilli(to).atZone(zone)
         val days = (1L..DAYS).mapNotNull { d -> spent(all, a.minusDays(d).toInstant().toEpochMilli(), b.minusDays(d).toInstant().toEpochMilli(), cap)?.perHour }
         return if (days.size < MIN_DAYS) null else median(days)
+    }
+
+    /**
+     * From the charger, the usual charge after this one (Job 45, 1 Jan 2027). This charge counts from its first
+     * minute, however little it has put back: plugged in at 11:50, the noon charge is the one under way.
+     */
+    fun ahead(samples: List<Sample>, now: Sample, cap: Double?, zone: ZoneId = ZoneId.systemDefault()): Ahead? {
+        val all = if (samples.isEmpty() || now.t > samples.last().t) samples + now else samples
+        val starts = starts(all, cap)
+        val times = times(starts, now.t, zone).ifEmpty { return null }
+        val began = Rifornimento.charges(all).lastOrNull()?.takeIf { it.last == all.size - 1 }?.let { all[it.first].t } ?: now.t
+        val here = Instant.ofEpochMilli(now.t).atZone(zone).toLocalDate()
+        val line = (0L..2L).flatMap { d -> times.map { m -> here.plusDays(d).atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli() } }.sorted()
+            .first { l -> l > now.t && began < l - SPREAD * MIN }
+        // Hours usually spent on the plug say nothing, so where too few were seen on battery the whole week stands in
+        val rate = usual(all, now.t, line, cap, zone) ?: week(all, now.t, cap) ?: return null
+        return Ahead(line, rate)
+    }
+
+    /** What the last seven days used on battery, screens on and off, in points an hour; twelve hours of it at least. */
+    private fun week(all: List<Sample>, now: Long, cap: Double?): Float? {
+        var drop = 0.0; var ms = 0L
+        all.zipWithNext().forEach { (a, b) ->
+            val dt = b.t - a.t; val d = Model.pct(a, cap) - Model.pct(b, cap)
+            if (a.t < now - DAYS * Store.DAY || dt <= 0 || a.charging || b.charging || d < -0.5 || dt > (if (a.seat == Seat.OFF) MAX_OFF_GAP else MAX_ON_GAP)) return@forEach
+            drop += d.coerceAtLeast(0.0); ms += dt
+        }
+        return if (ms < 12 * HOUR) null else (drop / (ms / 3600_000.0)).toFloat()
     }
 
     /** Where the tank stands against the next usual charge; on the charger, only the usual times. [heavy] is Andatura's pace on a heavy day; [app] is what the app in use now uses (Consumo, 23 Dec 2026), which comes before it. */
