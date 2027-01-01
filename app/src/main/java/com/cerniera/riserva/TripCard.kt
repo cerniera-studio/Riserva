@@ -40,7 +40,7 @@ fun Context.tripCard(t: com.cerniera.kit.Trip, a: Away?, counted: Boolean, tomor
                     s.then?.let { addView(c.text(it, 13f, Kit.MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = c.px(2) }) }
                     setPadding(0, 0, 0, c.px(if (i == 3) 4 else 16))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                s.level?.let { l -> addView(c.text(if (l < 1) "empty" else "$l%", 15f, if (i == 3 && a?.short == true || l < 1) Gauge.AMBER else if (i == 3) Kit.INK else Kit.MUTED, if (i == 3) 550 else 450)
+                s.level?.let { l -> addView(c.text(if (l < 1) "empty" else "$l%", 15f, if (i == 3 && a?.short == true || l < 1) amberWords() else if (i == 3) Kit.INK else Kit.MUTED, if (i == 3) 550 else 450)
                     .apply { gravity = Gravity.END }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = c.px(10) }) }
                 contentDescription = "${clock(s.t)}, ${s.what}" + (s.then?.let { ", $it" } ?: "") + (s.level?.let { ", $it percent left" } ?: "")
             }, LinearLayout.LayoutParams(-1, -2))
@@ -48,10 +48,13 @@ fun Context.tripCard(t: com.cerniera.kit.Trip, a: Away?, counted: Boolean, tomor
     }
     row(road)
     if (counted) Itinerary.verdict(t, a, System.currentTimeMillis(), charging, ::clock).let { v ->
-        row(Row(c, v.head, v.words).apply { if (v.short) titleView.setTextColor(Gauge.AMBER) })
+        row(Row(c, v.head, v.words).apply { if (v.short) titleView.setTextColor(amberWords()) })
     }
     row(Row(c, "Count this trip", if (counted) "Turn off if you're not going, or not taking the phone" else "Left out of everything Riserva says", Toggle(c, counted) { change(it) }))
 }
+
+/** The family's amber for words: a lamp's colour is too pale to read on the light ground, so it deepens there. */
+private fun amberWords() = if (android.graphics.Color.luminance(Kit.GROUND) > 0.5f) 0xFF8F5200.toInt() else Gauge.AMBER
 
 /** The stretch of road beside a step: a bead, dashes for a drive ([above], [below] true), a solid line for the event (false). */
 private class Rail(c: Context, val above: Boolean?, val below: Boolean?, val home: Boolean) : View(c) {
