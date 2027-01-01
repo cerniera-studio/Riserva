@@ -103,6 +103,10 @@ for d in 500 1100 1700; do
 done
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down 330 --ez open true >/dev/null; sleep 5; shot words-how
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --ei down 900 >/dev/null; sleep 5; shot words-charging
+# Job 34: the trip told in order, in Settings, each way it can come out
+for kind in short enough empty learning past charging; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta $kind --ei down 1750 >/dev/null; sleep 9; shot road-$kind
+done
 # Trasferta: the day's line with the hours away, and the Trips settings
 for d in 760 1000 1500; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 9; shot trip-page-$d

@@ -356,20 +356,24 @@ class MainActivity : Activity() {
 
         // ---- Trips (Trasferta, 29 Dec 2026)
         screen.section("Trips", Tier.APP)
-        screen.add(text("Before a trip in your diary, Riserva works out the charge you'll have when you're back, and warns you in time to top up.", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        screen.add(text("Riserva takes the next event in your diary that has a place, adds the drive there and back, and works out the charge you'd get home with.", 14f, Kit.MUTED, 450).apply { setPadding(px(4), 0, 0, px(8)) })
+        val next = if (outing != null) est.away?.trip else Trips.next(this)
+        if (next == null) screen.add(Card(this).apply {
+            row(Row(this@MainActivity, "No trip in the next 24 hours", "It comes from your diary, through Partenza in Fold Widgets. Calendars you only follow, such as fixtures, are left out."))
+        })
+        else {
+            val day = { t: Long -> java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+            screen.add(tripCard(next, est.away, Prefs.skippedTrip(this) != Trasferta.key(next), day(next.leaveBy) > day(System.currentTimeMillis())) { on ->
+                Prefs.setSkippedTrip(this, if (on) null else Trasferta.key(next)); read()
+            })
+        }
         screen.add(Card(this).apply {
-            row(Row(this@MainActivity, "Tell me before a trip", "One quiet notification, hours ahead, only when you'd run short",
+            row(Row(this@MainActivity, "Warn me if I'd run short", "One quiet notification, hours before you leave",
                 Toggle(this@MainActivity, Prefs.tellTrips(this@MainActivity)) { on ->
                     Prefs.setTellTrips(this@MainActivity, on)
                     if (!on) TripNotice.withdraw(this@MainActivity)
                     if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-                }))
-            val next = if (outing != null) est.away?.trip else Trips.next(this@MainActivity)
-            if (next == null) row(Row(this@MainActivity, "Next trip", "None in the next 24 hours. It comes from your diary, through Partenza in Fold Widgets: events with a place, in calendars you attend rather than follow.", endValue("—", Kit.MUTED)))
-            else row(Row(this@MainActivity, next.title, "Out ${clock(next.leaveBy)}, back about ${clock(next.back)}. Turn off to leave this one out.",
-                Toggle(this@MainActivity, Prefs.skippedTrip(this@MainActivity) != Trasferta.key(next)) { on ->
-                    Prefs.setSkippedTrip(this@MainActivity, if (on) null else Trasferta.key(next)); read()
                 }))
         }, px(14))
 
