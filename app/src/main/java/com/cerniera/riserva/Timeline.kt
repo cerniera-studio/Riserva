@@ -24,7 +24,9 @@ class TimelineView(c: Context) : View(c) {
         set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), context.px(170))
+    /** Its height in px: what the page has left for it, so the page fills its screen without running past it. */
+    var tall = context.px(170)
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), tall)
 
     companion object {
         fun colour(s: Sample): Int = when {
@@ -36,7 +38,7 @@ class TimelineView(c: Context) : View(c) {
     }
 
     override fun onDraw(cv: Canvas) {
-        val padL = context.px(4).toFloat(); val padB = context.px(22).toFloat(); val padT = context.px(8).toFloat()
+        val padL = context.px(2).toFloat(); val padB = context.px(22).toFloat(); val padT = context.px(8).toFloat()
         val w = width - padL * 2; val h = height - padB - padT
         val day = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)

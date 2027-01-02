@@ -67,6 +67,6 @@ grep -Eq "back at|before you.re back" trip-notice.txt && say "::notice::The trip
 # Before Riserva is opened: it would read the emulator's own full battery and rightly take the notice back
 adb shell cmd statusbar expand-notifications; sleep 3; shot trip-real-notice; adb shell cmd statusbar collapse
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6; shot trip-real
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ei down 1500 >/dev/null; sleep 6; shot trip-real-settings
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es page settings --ei down 330 >/dev/null; sleep 6; shot trip-real-settings
 adb shell cmd alarm set-timezone Etc/GMT
 exit 0

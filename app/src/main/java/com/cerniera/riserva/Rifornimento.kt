@@ -42,14 +42,11 @@ data class Fill(
     /** Within half a point of where it stops. */
     val full get() = level >= top - 0.5f
 
-    /** The main figure: "+2 h 50", or the charge itself while the rate is being learned. */
+    /** The time added: "+2 h 50", or the charge itself while the rate is being learned. */
     fun figure() = back?.let { "+" + hm(it) } ?: "+${(level - from).coerceAtLeast(0f).toInt()}%"
 
-    /** Beneath it: "added since 14:05 · 5 h 10 in total". */
-    fun put(clock: (Long) -> String): String {
-        val a = "added" + (since?.let { " since ${clock(it)}" } ?: " this charge")
-        return perHour?.let { "$a · ${hm(level / it)} in total" } ?: a
-    }
+    /** Beside Today: "+2 h 50 since 14:05". */
+    fun added(clock: (Long) -> String) = figure() + (since?.let { " since ${clock(it)}" } ?: " this charge")
 
     /** The answer: "Enough by 15:40 · lasts to your 00:00 charge". */
     fun enough(clock: (Long) -> String): String {

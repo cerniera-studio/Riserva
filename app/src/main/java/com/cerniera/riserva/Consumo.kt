@@ -93,14 +93,12 @@ object Consumo {
         return InUse(u.app, u.name, u.seat, u.perHour)
     }
 
-    /**
-     * The rows under the gauge: the three costliest apps on the main screen and the cheapest, costliest
-     * first. Empty until [ENOUGH] apps have a rate there.
-     */
-    fun rows(apps: List<AppUse>): List<AppUse> {
-        val known = apps.filter { it.seat == Seat.MAIN && it.perHour != null }.sortedByDescending { it.perHour }
-        return if (known.size < ENOUGH) emptyList() else if (known.size <= ROWS) known else known.take(ROWS - 1) + known.last()
-    }
+    /** Every app with its own rate on [seat], costliest first. Empty until [ENOUGH] have one: one alone compares with nothing. */
+    fun known(apps: List<AppUse>, seat: Seat): List<AppUse> =
+        apps.filter { it.seat == seat && it.perHour != null }.sortedByDescending { it.perHour }.takeIf { it.size >= ENOUGH } ?: emptyList()
+
+    /** The rows on the page: the three costliest apps on the screen being held ([seat]; Job 56) and the cheapest, costliest first. */
+    fun rows(apps: List<AppUse>, seat: Seat): List<AppUse> = known(apps, seat).let { if (it.size <= ROWS) it else it.take(ROWS - 1) + it.last() }
 
     /**
      * The one change that buys the most time from [level]: the same app on the cover ([cover], the cover's
@@ -131,10 +129,10 @@ object Consumo {
     }
 
     /** What is being learned on the main screen, for the line before the list: "So far: Sky Go 14 min, Dorso 6 min". */
-    fun progress(apps: List<AppUse>): String {
-        val main = apps.filter { it.seat == Seat.MAIN }.take(3)
-        return "Each needs 20 minutes on the main screen." + if (main.isEmpty()) "" else
-            " So far: " + main.joinToString(", ") { "${it.name} ${if (it.perHour != null) "ready" else hm(it.hours)}" } + "."
+    fun progress(apps: List<AppUse>, seat: Seat): String {
+        val seen = apps.filter { it.seat == seat }.take(3)
+        return "Each needs 20 minutes on the ${if (seat == Seat.MAIN) "main screen" else "cover"}." + if (seen.isEmpty()) "" else
+            " So far: " + seen.joinToString(", ") { "${it.name} ${if (it.perHour != null) "ready" else hm(it.hours)}" } + "."
     }
 
     private const val FIVE = 5 * 60_000L
