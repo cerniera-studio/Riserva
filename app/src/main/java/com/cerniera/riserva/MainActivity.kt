@@ -261,6 +261,9 @@ class MainActivity : Activity() {
 
     private fun render() {
         window.statusBarColor = Kit.GROUND; window.navigationBarColor = Kit.GROUND
+        // The clock and the battery in dark on the light ground: white, they vanished into it
+        val bars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.decorView.windowInsetsController?.setSystemBarsAppearance(if (android.graphics.Color.luminance(Kit.GROUND) > 0.5f) bars else 0, bars)
         // Drawn again in place (a switch turned, the plug going in), a page keeps its scroll and its open rows
         val same = drawn == page
         val down = if (same) screen?.root?.scrollY ?: 0 else 0
@@ -308,7 +311,8 @@ class MainActivity : Activity() {
         if (debuggable()) intent?.getIntExtra("down", -1)?.takeIf { it >= 0 }?.let { d ->
             if (intent.getBooleanExtra("open", false)) folds.values.forEach { it.body.visibility = View.VISIBLE }
             // Asked until it lands: the first frame can be slow there, and an unlaid page can't move
-            for (t in 1..6) main.postDelayed({ screen.root.scrollTo(0, px(d)) }, t * 600L)
+            for (t in 1..6) main.postDelayed({ this.screen?.root?.scrollTo(0, px(d)) }, t * 600L)
+            intent.removeExtra("down")
         }
         setContentView(root)
         if (down > 0) screen.root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -337,8 +341,8 @@ class MainActivity : Activity() {
      */
     private fun gaugePage(screen: Screen, panes: Panes, est: Estimate, settle: Boolean, parts: MutableMap<String, View?>) {
         val seat = held()
-        words?.let { screen.add(it, px(8)); parts["words"] = it }
-        if (!panes.wide) screen.add(gauge!!, px(6))
+        words?.let { screen.add(it, px(16)); parts["words"] = it }
+        if (!panes.wide) screen.add(gauge!!, px(14))
 
         // ---- Veglia (1 Jan 2027): what ran while the screen was off, under the line that says what was lost
         est.lost?.let { screen.add(lost(it), px(14)) }
@@ -394,7 +398,7 @@ class MainActivity : Activity() {
             val most = if (est.away != null || est.lost != null || est.reserve) 430 else 390
             v.room = (spare - px(150)).coerceIn(px(300), px(most)); spare -= v.room
         }
-        line.tall = spare.coerceIn(px(if (words == null) 104 else 130), px(if (words == null) 190 else 300))
+        line.tall = spare.coerceIn(px(if (words == null) 104 else 130), px(320))
         line.requestLayout(); words?.requestLayout()
     }
 

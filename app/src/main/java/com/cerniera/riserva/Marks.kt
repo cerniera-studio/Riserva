@@ -20,13 +20,13 @@ class Mark(c: Context, private val back: Boolean, said: String, tap: () -> Unit)
         pressable()
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.px(48), context.px(48))
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.px(if (back) 38 else 48), context.px(48))
 
     override fun onDraw(cv: Canvas) {
         val m = height / 2f
         p.strokeWidth = context.px(1.8f).toFloat(); p.color = Kit.INK
         if (back) {
-            val x = context.px(6).toFloat(); val s = context.px(7.5f).toFloat()
+            val x = context.px(2).toFloat(); val s = context.px(7.5f).toFloat()
             cv.drawLines(floatArrayOf(x + s, m - s, x, m, x, m, x + s, m + s), p)
             return
         }

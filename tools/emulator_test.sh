@@ -44,18 +44,23 @@ tap_said() { # a control by what it says to a screen reader
   set -- $(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "content-desc=\"$1\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
+# At the cover's own size, where the whole page stands without scrolling
+adb shell wm size 823x1920; adb shell wm density 320; sleep 3
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok >/dev/null; sleep 5
 tap_said "Settings"; sleep 2; must "How it works" "Settings opens, How it works at its head"; shot page-settings
 adb shell input keyevent KEYCODE_BACK; sleep 2; must 'content-desc="Settings"' "Back from Settings returns to the page"
-adb shell input swipe 540 1400 540 700 300; sleep 1
-tap_text "All apps and battery use  ›"; sleep 2; must "Each screen" "Battery use opens"; shot page-use
+tap_text "All apps and battery use  ›"; sleep 2; must 'content-desc="Back to the gauge"' "Battery use opens"; shot page-use
 tap_said "Back to the gauge"; sleep 2; must 'content-desc="Settings"' "The arrow returns to the page"
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --es page settings >/dev/null; sleep 5
-adb shell input swipe 540 1700 540 300 300; sleep 1; adb shell input swipe 540 1700 540 300 300; sleep 1
-where() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F 'content-desc="Tell me when it loses too much"' | head -1 | grep -o 'bounds="[^"]*"'; }
-was=$(where); tap_said "Tell me when it loses too much"; sleep 2; now_at=$(where)
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --es page settings --ei down 560 >/dev/null; sleep 8
+S="Tell me when it loses too much"
+where() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "content-desc=\"$S\"" | head -1 | grep -o 'bounds="[^"]*"'; }
+was=$(where); tap_said "$S"; sleep 2; now_at=$(where); shot page-switch
 [ -n "$was" ] && [ "$was" = "$now_at" ] && echo "::notice::A switch turned leaves Settings where it was" | tee -a pages.txt || echo "::error::Settings moved as a switch was turned: $was, then $now_at" | tee -a pages.txt
-tap_said "Tell me when it loses too much"; sleep 1
+tap_said "$S"; sleep 1; was=$(where)
+# A finger drawn up the page moves it
+adb shell "input motionevent DOWN 300 1300; for y in 1250 1200 1150 1100 1050 1000; do input motionevent MOVE 300 \$y; done; input motionevent UP 300 1000"; sleep 2; now_at=$(where)
+[ "$was" != "$now_at" ] && echo "::notice::Settings scrolls under a finger: $was, then $now_at" | tee -a pages.txt || echo "::error::Settings doesn't scroll: $was" | tee -a pages.txt
+adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The real page, from those readings: Settings and Chrome with their own hours, on the main screen
 adb shell wm size 1503x1568; adb shell wm density 280; sleep 3

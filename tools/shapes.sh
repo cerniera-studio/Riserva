@@ -23,6 +23,8 @@ except Exception:
     print(f"::error::{name}: no layout recorded"); sys.exit(0)
 vw, vh = d["view"]; il, it, ir, ib = d["insets"]; ox, oy = d["origin"]
 bad, seen = [], []
+# The emulator's own taskbar shortens the window and is still reported as an inset: only what the view really runs under counts
+ib = max(0, oy + vh - (d.get("window", oy + vh) - ib))
 whole = sys.argv[3] == "whole" and "cover-landscape" not in name
 need = ["gauge", "power"] + (["words"] if "words" in d["parts"] else [])
 if whole: need += ["today", "more"] + (["list"] if "words" not in d["parts"] else [])
