@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The four shapes of the phone. The Fold's glass in dp: cover 411 x 960, main 859 x 896. The
 # emulator can't go past 1920 px, so densities are lowered to keep the dp. Landscape is the same
-# glass turned (user_rotation). In each shape the gauge and the Power saving action must be in view.
+# glass turned (user_rotation). In each shape the gauge and the Power saving action must be in view; and on
+# an ordinary day, upright on the cover and either way on the main screen, the whole page (Job 56).
 PKG=com.cerniera.riserva
 
 adb shell settings put system accelerometer_rotation 0
@@ -13,7 +14,7 @@ check() {
     json=$(adb shell run-as $PKG cat files/layout.json 2>/dev/null)
     [ -n "$json" ] && break; sleep 1
   done
-  python3 - "$1" "$json" <<'PY'
+  python3 - "$1" "$json" "$2" <<'PY'
 import sys, json
 name = sys.argv[1]
 try:
@@ -22,7 +23,12 @@ except Exception:
     print(f"::error::{name}: no layout recorded"); sys.exit(0)
 vw, vh = d["view"]; il, it, ir, ib = d["insets"]; ox, oy = d["origin"]
 bad, seen = [], []
-for k in ("gauge", "power") + (("words",) if "words" in d["parts"] else ()):
+whole = sys.argv[3] == "whole" and "cover-landscape" not in name
+need = ["gauge", "power"] + (["words"] if "words" in d["parts"] else [])
+if whole: need += ["today", "more"] + (["list"] if "words" not in d["parts"] else [])
+if whole and not d["wide"] and "more" in d["parts"] and "power" in d["parts"] and d["parts"]["more"][3] > d["parts"]["power"][1]:
+    bad.append("the page runs under Power saving: it needs scrolling")
+for k in need:
     if k not in d["parts"]: bad.append(f"{k} not laid out"); continue
     l, t, r, b = d["parts"][k]
     l -= ox; r -= ox; t -= oy; b -= oy
@@ -60,13 +66,15 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
   for kind in filling done short; do
     open_app "--es rifornimento $kind"; sleep 1
     adb exec-out screencap -p > "shot-fill-$kind-$name.png"
-    check "Riserva on the charger ($kind), $name" | tee -a shapes.txt
+    check "Riserva on the charger ($kind), $name" whole | tee -a shapes.txt
   done
   # Consumo (23 Dec 2026): the apps' hours, a row touched, and the line while it learns
   for kind in list tap learning update; do
-    open_app "--es consumo $kind"; sleep 1
+    # On the main screen the list is on Battery use, with the tank beside it
+    use=; case "$kind-$name" in tap-main*) use="--es page use";; esac
+    open_app "--es consumo $kind $use"; sleep 1
     adb exec-out screencap -p > "shot-apps-$kind-$name.png"
-    check "Riserva, each app ($kind), $name" | tee -a shapes.txt
+    check "Riserva, each app ($kind), $name" $([ -z "$use" ] && echo whole) | tee -a shapes.txt
   done
   # Trasferta (29 Dec 2026): the same shape with an evening away ahead, and on the charger for it
   for kind in enough short past empty learning charging; do
@@ -80,11 +88,16 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
     adb exec-out screencap -p > "shot-folded-$kind-$name.png"
     check "Riserva, lost while folded ($kind), $name" | tee -a shapes.txt
   done
+  # Job 56 (2 Jan 2027): Battery use and Settings, each a page of its own
+  for kind in use settings; do
+    open_app "--es traguardo ok --es page $kind"; sleep 1
+    adb exec-out screencap -p > "shot-page-$kind-$name.png"
+  done
   # Traguardo (20 Dec 2026): the same shape with the next usual charge ahead, from a made-up forecast
   for kind in ok low heavy learning; do
     open_app "--es traguardo $kind"; sleep 1
     adb exec-out screencap -p > "shot-line-$kind-$name.png"
-    check "Riserva, next charge ($kind), $name" | tee -a shapes.txt
+    check "Riserva, next charge ($kind), $name" whole | tee -a shapes.txt
   done
 done
 

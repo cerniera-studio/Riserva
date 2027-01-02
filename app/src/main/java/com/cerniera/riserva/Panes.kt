@@ -12,22 +12,31 @@ import com.cerniera.kit.px
 
 /**
  * Riserva in every shape of the phone, as in Sveglia, Solco and Fold Motion. Upright on the cover:
- * one scrolling column, the gauge first. Anywhere wider (the cover turned, the main screen either
- * way round): the gauge stands in a pane of its own, fitted to the height, and today, the rates and
- * the settings scroll beside it. Either way the gauge and both figures are in view at rest.
+ * one column, the gauge first, with Power saving held at the foot under the thumb. Anywhere wider (the
+ * cover turned, the main screen either way round): the gauge keeps a pane of its own, fitted to the
+ * height, and the page, Battery use or Settings stands beside it (Job 56, 2 Jan 2027).
  */
 class Panes(private val a: Activity, val screen: Screen) {
     val wide: Boolean = a.resources.configuration.let { it.screenWidthDp > it.screenHeightDp || it.smallestScreenWidthDp >= 600 }
 
     val lead = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
 
-    fun add(v: View, top: Int = 0) = if (wide) lead.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = top }) else screen.add(v, top)
+    /** The height in px a page really has, between the bars. */
+    val height: Int = a.windowManager.currentWindowMetrics.let { m ->
+        val b = m.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        m.bounds.height() - b.top - b.bottom
+    }
+    /** The width in px the page's own column has, inside its margins. */
+    val column: Int = a.windowManager.currentWindowMetrics.let { m ->
+        val b = m.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val w = m.bounds.width() - b.left - b.right
+        minOf(if (wide) w / 2 else w, a.px(620)) - a.px(40)
+    }
 
-    /** Call once the lead is added, before the rest: returns the Activity's content. */
-    fun build(): View {
-        if (!wide) return screen.root
+    /** Call once the lead is added, before the rest: returns the Activity's content. [foot] stays put below the one column. */
+    fun build(foot: View? = null): View {
         val row = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setBackgroundColor(Kit.GROUND)
             // The panes keep clear of the bars and the camera on every side
             setOnApplyWindowInsetsListener { v, i ->
@@ -35,6 +44,11 @@ class Panes(private val a: Activity, val screen: Screen) {
                 v.setPadding(b.left, b.top, b.right, b.bottom)
                 WindowInsets.CONSUMED
             }
+        }
+        if (!wide) {
+            row.addView(screen.root, LinearLayout.LayoutParams(-1, 0, 1f))
+            foot?.let { row.addView(it, LinearLayout.LayoutParams(-1, -2).apply { setMargins(a.px(20), a.px(8), a.px(20), a.px(12)) }) }
+            return row
         }
         lead.setPadding(a.px(24), a.px(20), a.px(8), a.px(20))
         row.addView(lead, LinearLayout.LayoutParams(0, -1, 1f))

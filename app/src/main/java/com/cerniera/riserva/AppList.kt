@@ -32,38 +32,53 @@ object AppNames {
 }
 
 /**
- * The trip computer (Consumo, 23 Dec 2026): how long the charge would last in each app on the main
- * screen, costliest first. Each row is a small tank of its own, filled to its hours, with the main
- * screen's usual cut across all of them as one line. A row under the finger runs the big tank down to
- * where that app would leave it.
+ * The trip computer (Consumo, 23 Dec 2026): how long the charge would last in each app on the screen being
+ * held ([seat]; Job 56, 2 Jan 2027), costliest first. Each row is a small tank of its own, filled to its hours.
+ * A row under the finger runs the big tank down to where that app would leave it.
+ *
+ * On the page it is the three costliest and the cheapest, and nothing else. [full], on Battery use, lists
+ * every app known there, with that screen's usual cut across them as one line.
  */
-class AppList(c: Context, private val touched: (AppUse?) -> Unit) : LinearLayout(c) {
+class AppList(c: Context, private val seat: Seat, private val full: Boolean, private val touched: (AppUse?) -> Unit) : LinearLayout(c) {
     private val rows = ArrayList<Line>()
     private var chosen: String? = null
+    private var widest = 0f
+    /** A touched app's answer, where the gauge's own sentence isn't on the page to give it. */
+    var answer: String? = null
+        set(v) { field = v; note() }
+    private var usually = ""
+    private val under = c.text("", 13f, Kit.MUTED).apply { minLines = 2; setPadding(0, c.px(2), 0, c.px(4)) }
 
     init {
-        // A Kit card's own surface
         orientation = VERTICAL
-        background = rounded(Kit.SURFACE, c.px(22).toFloat(), Kit.HAIRLINE, c.px(1))
-        clipToOutline = true
-        addView(c.text("How long each app would last", 16f, Kit.INK, 450).apply { setPadding(c.px(18), c.px(16), c.px(18), 0) })
-        addView(c.text("On the main screen, from the charge you have now", 13f, Kit.MUTED).apply { setPadding(c.px(18), c.px(3), c.px(18), c.px(6)) })
+        addView(LinearLayout(c).apply {
+            orientation = HORIZONTAL; gravity = android.view.Gravity.BOTTOM
+            addView(c.text("Time left in each app", 16f, Kit.INK, 450), LayoutParams(0, -2, 1f))
+            addView(c.text(if (seat == Seat.MAIN) "main screen" else "cover", 13f, Kit.MUTED))
+            setPadding(0, 0, 0, c.px(4))
+        })
+        if (full) addView(under, LayoutParams(-1, -2))
     }
-    private val foot = c.text("", 12.5f, Kit.MUTED).apply { setPadding(c.px(18), c.px(4), c.px(18), c.px(16)) }
+
+    private fun note() { under.text = answer ?: usually; under.setTextColor(if (answer != null) Kit.INK else Kit.MUTED) }
+
+    private fun list(e: Estimate) = if (full) Consumo.known(e.apps, seat).take(MOST) else Consumo.rows(e.apps, seat)
 
     /** The figures as they are this minute; the rows themselves only change with the page. */
     fun show(e: Estimate) {
-        val list = Consumo.rows(e.apps)
+        val list = list(e)
         if (rows.map { it.use.app } != list.map { it.app }) {
-            rows.forEach(::removeView); removeView(foot); rows.clear()
-            list.forEach { u -> rows += Line(u).also { addView(it, LinearLayout.LayoutParams(-1, -2)) } }
-            addView(foot, LinearLayout.LayoutParams(-1, -2))
+            rows.forEach(::removeView); rows.clear()
+            list.forEach { u -> rows += Line(u).also { addView(it, LayoutParams(-1, -2)) } }
         }
+        val usual = if (seat == Seat.MAIN) e.hoursMain else e.hoursCover
         val hours = list.map { e.level / it.perHour!! }
-        val most = maxOf(hours.maxOrNull() ?: 1f, e.hoursMain ?: 0f)
-        foot.text = e.hoursMain?.let { "The line marks your usual ${hm(it)}" } ?: ""
-        foot.visibility = if (e.hoursMain == null) INVISIBLE else VISIBLE
-        rows.forEachIndexed { i, r -> r.set(list[i], hours[i], hours[i] / most, e.hoursMain?.let { it / most }) }
+        val most = maxOf(hours.maxOrNull() ?: 1f, usual ?: 0f).coerceAtLeast(0.01f)
+        usually = "From the charge you have now." + (usual?.let { " The line marks your usual ${hm(it)}." } ?: "")
+        note()
+        widest = Paint(Paint.ANTI_ALIAS_FLAG).run { typeface = Kit.display(context); textSize = 20 * resources.displayMetrics.scaledDensity; hours.maxOfOrNull { measureText(hm(it)) } ?: 0f }
+        // On the charger there is nothing to run down, so a row isn't a button
+        rows.forEachIndexed { i, r -> r.set(list[i], hours[i], hours[i] / most, usual?.let { it / most }, e.fill == null) }
     }
 
     /** The rows fill in once, one after another, as Riserva opens: the tank and its figures are seen first. */
@@ -82,7 +97,6 @@ class AppList(c: Context, private val touched: (AppUse?) -> Unit) : LinearLayout
             set(v) { if (field != v) { field = v; isSelected = v; invalidate() } }
 
         init {
-            isClickable = true
             setOnClickListener {
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 touched(if (chosen == use.app) null else use)
@@ -90,9 +104,9 @@ class AppList(c: Context, private val touched: (AppUse?) -> Unit) : LinearLayout
             pressable()
         }
 
-        fun set(u: AppUse, h: Float, of: Float, line: Float?) {
-            use = u; hours = h; part = of; usual = line
-            contentDescription = "${u.name}, ${hm(h)} on the main screen. Shows where it would leave the tank"
+        fun set(u: AppUse, h: Float, of: Float, line: Float?, live: Boolean) {
+            use = u; hours = h; part = of; usual = line; isClickable = live; isEnabled = live
+            contentDescription = "${u.name}, ${hm(h)} on the ${if (seat == Seat.MAIN) "main screen" else "cover"}." + if (live) " Shows where it would leave the tank" else ""
             invalidate()
         }
 
@@ -106,40 +120,42 @@ class AppList(c: Context, private val touched: (AppUse?) -> Unit) : LinearLayout
         override fun onAttachedToWindow() { super.onAttachedToWindow(); pouring?.let { if (!it.isStarted) it.start() } }
         override fun onDetachedFromWindow() { super.onDetachedFromWindow(); pouring?.cancel(); pouring = null; filled = 1f }
 
-        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), maxOf(context.px(54), (24 * sp + context.px(30)).toInt()))
+        // One line to a row, and still a finger high
+        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), maxOf(context.px(48), (28 * sp).toInt()))
 
         override fun onDraw(cv: Canvas) {
-            val x = context.px(18).toFloat(); val w = width - 2 * x
-            val bar = context.px(8).toFloat()
-            val top = height - context.px(10) - bar
-            val base = top - context.px(9)
-            // The hours, in the figures' own face; the name takes what room is left, made smaller rather than cut
+            val w = width.toFloat(); val mid = height / 2f; val bar = context.px(7).toFloat()
+            // The hours, in the figures' own face; the name takes its column, made smaller rather than cut
             p.shader = null; p.style = Paint.Style.FILL; p.letterSpacing = 0f
-            p.typeface = Kit.display(context); p.textSize = 22 * sp; p.textAlign = Paint.Align.RIGHT; p.color = Kit.INK
-            val said = hm(hours)
-            cv.drawText(said, x + w, base, p)
-            val room = w - p.measureText(said) - context.px(14)
+            p.typeface = Kit.display(context); p.textSize = 20 * sp; p.textAlign = Paint.Align.RIGHT; p.color = Kit.INK
+            cv.drawText(hm(hours), w, mid + 7 * sp, p)
+            val room = w * 0.3f
             p.typeface = Kit.sans(context, if (lit) 550 else 450); p.textSize = 15.5f * sp; p.textAlign = Paint.Align.LEFT; p.color = if (lit) Kit.CHAMPAGNE else Kit.INK
             var name = use.name
             val m = p.measureText(name); if (m > room) p.textSize = (p.textSize * room / m).coerceAtLeast(12 * sp)
-            // A name too long even at 12 sp ends in an ellipsis at a letter, not under the hours
+            // A name too long even at 12 sp ends in an ellipsis at a letter, not under its tank
             if (p.measureText(name) > room) { while (name.length > 1 && p.measureText("$name…") > room) name = name.dropLast(1).trimEnd(); name += "…" }
-            cv.drawText(name, x, base, p)
-            // Its own small tank: glass, then the liquid with its meniscus
-            r.set(x, top, x + w, top + bar)
+            cv.drawText(name, 0f, mid + p.textSize * 0.36f, p)
+            // Its own small tank: glass, then the liquid
+            val x = room + context.px(12); val bw = w - widest - context.px(16) - x
+            if (bw < context.px(24)) return
+            val top = mid - bar / 2
+            r.set(x, top, x + bw, top + bar)
             p.color = withAlpha(Kit.INK, if (lit) 0.14f else 0.08f); cv.drawRoundRect(r, bar / 2, bar / 2, p)
-            val end = x + maxOf(bar, w * part * filled)
+            val end = x + maxOf(bar, bw * part * filled)
             // Dearer than usual by a quarter or more: the family's amber, as on a heavy day. Rosso stays the reserve's own
             val dear = usual?.let { part <= it * 0.8f } == true
             val lo = if (dear) 0xFFB8741F.toInt() else 0xFFB8995F.toInt(); val hi = if (dear) 0xFFF9BE68.toInt() else 0xFFF1DDB2.toInt()
             p.color = 0xFF000000.toInt(); p.shader = LinearGradient(x, 0f, end, 0f, lo, hi, Shader.TileMode.CLAMP)
             r.set(x, top, end, top + bar); cv.drawRoundRect(r, bar / 2, bar / 2, p); p.shader = null
-            usual?.let {
-                val at = (x + w * it).coerceAtMost(x + w - context.px(1))
+            if (full) usual?.let {
+                val at = (x + bw * it).coerceAtMost(x + bw - context.px(1))
                 val half = context.px(1).toFloat().coerceAtLeast(1f) * 0.75f
-                p.color = withAlpha(Kit.INK, 0.62f); r.set(at - half, top - context.px(3), at + half, top + bar + context.px(3))
+                p.color = withAlpha(Kit.INK, 0.62f); r.set(at - half, top - context.px(5), at + half, top + bar + context.px(5))
                 cv.drawRoundRect(r, half, half, p)
             }
         }
     }
+
+    private companion object { const val MOST = 12 }
 }

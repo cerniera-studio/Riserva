@@ -32,21 +32,42 @@ for d in 1 2 3; do
 done
 adb shell am start -n $PKG/.MainActivity
 sleep 6; shot home
-adb shell input swipe 540 1900 540 700 300; sleep 1; shot home-today
-adb shell input swipe 540 1900 540 500 300; sleep 1; shot home-rates
-adb shell input swipe 540 1900 540 500 300; sleep 1; shot home-lower
+adb shell input swipe 540 1700 540 700 300; sleep 1; shot home-today
+
+# Job 56 (2 Jan 2027): the page opens Battery use and Settings, Back returns from each, and a switch turned in
+# Settings leaves the page where it was
+: > pages.txt
+on() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -qF "$1"; }
+must() { on "$1" && echo "::notice::$2" | tee -a pages.txt || echo "::error::$2: not seen" | tee -a pages.txt; }
+tap_said() { # a control by what it says to a screen reader
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  set -- $(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "content-desc=\"$1\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok >/dev/null; sleep 5
+tap_said "Settings"; sleep 2; must "How it works" "Settings opens, How it works at its head"; shot page-settings
+adb shell input keyevent KEYCODE_BACK; sleep 2; must 'content-desc="Settings"' "Back from Settings returns to the page"
+adb shell input swipe 540 1400 540 700 300; sleep 1
+tap_text "All apps and battery use  ›"; sleep 2; must "Each screen" "Battery use opens"; shot page-use
+tap_said "Back to the gauge"; sleep 2; must 'content-desc="Settings"' "The arrow returns to the page"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --es page settings >/dev/null; sleep 5
+adb shell input swipe 540 1700 540 300 300; sleep 1; adb shell input swipe 540 1700 540 300 300; sleep 1
+where() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F 'content-desc="Tell me when it loses too much"' | head -1 | grep -o 'bounds="[^"]*"'; }
+was=$(where); tap_said "Tell me when it loses too much"; sleep 2; now_at=$(where)
+[ -n "$was" ] && [ "$was" = "$now_at" ] && echo "::notice::A switch turned leaves Settings where it was" | tee -a pages.txt || echo "::error::Settings moved as a switch was turned: $was, then $now_at" | tee -a pages.txt
+tap_said "Tell me when it loses too much"; sleep 1
 
 # The real page, from those readings: Settings and Chrome with their own hours, on the main screen
 adb shell wm size 1503x1568; adb shell wm density 280; sleep 3
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6; shot apps-real
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ei down 900 --ez open true >/dev/null; sleep 6; shot apps-real-each
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es page use --ei down 500 --ez open true >/dev/null; sleep 6; shot apps-real-each
 adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # The reserve lamp: a choice of 3 h with a low tank lights it
 send 0 main 22
-adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity --es page settings --ei down 2000; sleep 7
 tap_text "3 h"; sleep 2; shot reserve
-adb shell input swipe 540 600 540 1900 300; sleep 1; shot reserve-top
+adb shell input keyevent KEYCODE_BACK; sleep 2; shot reserve-top
 
 # No two of the widget's words may run into one another, at any size (24 Dec 2026)
 : > words-over.txt
@@ -98,27 +119,27 @@ bash tools/shapes.sh
 
 # The settings' words, on the cover at its own size (20 Dec 2026)
 adb shell wm size 823x1920; adb shell wm density 320; sleep 3
-for d in 500 1100 1700; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down $d >/dev/null; sleep 5; shot words-$d
+for d in 0 600 1200; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --es page settings --ei down $d >/dev/null; sleep 5; shot words-$d
 done
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --ei down 330 --ez open true >/dev/null; sleep 5; shot words-how
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --ei down 900 >/dev/null; sleep 5; shot words-charging
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es traguardo ok --es page settings --ei down 0 --ez open true >/dev/null; sleep 5; shot words-how
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento filling --es page use >/dev/null; sleep 5; shot words-charging
 # Job 45: enough to last to the next usual charge, each way it can come out
 for kind in filling done low none; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es rifornimento $kind >/dev/null; sleep 5; shot last-$kind
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --ez matrix true --es rifornimento $kind >/dev/null; sleep 6; words "last $kind"
 done
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta enough --ei down 1450 >/dev/null; sleep 6; shot last-settings
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta enough --es page settings --ei down 200 >/dev/null; sleep 6; shot last-settings
 # Job 34: the trip told in order, in Settings, each way it can come out
 for kind in short enough empty learning past charging; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta $kind --ei down 1750 >/dev/null; sleep 9; shot road-$kind
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta $kind --es page settings --ei down 330 >/dev/null; sleep 9; shot road-$kind
 done
 # Trasferta: the day's line with the hours away, and the Trips settings
-for d in 760 1000 1500; do
+for d in 0 200; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es trasferta short --ei down $d >/dev/null; sleep 9; shot trip-page-$d
 done
 # Veglia: the card, Today's amber line and the settings
-for d in 330 1000 2100; do
+for d in 0 300; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es veglia named --ei down $d >/dev/null; sleep 9; shot folded-page-$d
 done
 adb shell wm size reset; adb shell wm density reset; sleep 3
@@ -126,7 +147,6 @@ adb shell wm size reset; adb shell wm density reset; sleep 3
 # The real thing: the plug goes in while Riserva is open, and out again
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
 adb shell dumpsys battery set ac 1; sleep 4; shot plug-in
-adb shell input swipe 540 1700 540 500 300; sleep 1; shot plug-in-lower
 adb shell cmd jobscheduler run -f $PKG 31; sleep 3
 adb shell run-as $PKG tail -3 files/readings.csv | tee plug.txt
 grep -q ",1" plug.txt || echo "::error::No reading on the charger was kept"
@@ -190,6 +210,8 @@ bash tools/trip.sh
 adb shell dumpsys battery reset
 adb logcat -d > app-log.txt
 if crashed; then echo "::error::Riserva crashed"; exit 1; fi
+if grep "::error::" pages.txt; then exit 1; fi
+if grep "::error::" shapes.txt; then exit 1; fi
 if grep "::error::" trip.txt; then exit 1; fi
 if grep "::error::" folded.txt; then exit 1; fi
 if grep "OVER\|::error::" words-over.txt; then echo "::error::The widget's words run into one another: $(grep -c OVER words-over.txt)"; exit 1; fi

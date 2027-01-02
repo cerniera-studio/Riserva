@@ -29,7 +29,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Rifornimento: on the charger
 
-- [x] Plug in with Riserva open: the main figure turns to the hours put back, with "Enough by …" beneath
+- [x] Plug in with Riserva open: the line turns to "Enough by …", and the time added stands beside Today
 - [x] The time given is within ten minutes of when it really gets there
 - [ ] Main screen: the tank stands one side of the crease, the hours and the time on the other
 - [x] The widget's label carries it within a few minutes of plugging in, and while the screen is off it keeps up

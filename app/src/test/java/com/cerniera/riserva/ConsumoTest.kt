@@ -53,9 +53,13 @@ class ConsumoTest {
     private val five = listOf(use("dorso", 10f), use("sky", 25f), use("maps", 18f), use("tube", 20f), use("news", 14f))
 
     @Test fun `the three costliest and the cheapest`() {
-        assertEquals(listOf("Sky Go", "YouTube", "Maps", "Dorso"), Consumo.rows(five).map { it.name })
-        assertEquals(2, Consumo.rows(five.take(2)).size)
-        assertTrue(Consumo.rows(listOf(use("sky", 25f), use("dorso", null), use("maps", 5f, Seat.COVER))).isEmpty())
+        assertEquals(listOf("Sky Go", "YouTube", "Maps", "Dorso"), Consumo.rows(five, Seat.MAIN).map { it.name })
+        assertEquals(2, Consumo.rows(five.take(2), Seat.MAIN).size)
+        assertTrue(Consumo.rows(listOf(use("sky", 25f), use("dorso", null), use("maps", 5f, Seat.COVER)), Seat.MAIN).isEmpty())
+        // Job 56: the list follows the screen being held, each screen by its own rates
+        val cover = listOf(use("sky", 9f, Seat.COVER), use("maps", 5f, Seat.COVER), use("dorso", 8f))
+        assertEquals(2, Consumo.rows(cover, Seat.COVER).size)
+        assertTrue(Consumo.rows(cover, Seat.MAIN).isEmpty())
     }
 
     @Test fun `the app in use is the one with ten of the last fifteen minutes`() {

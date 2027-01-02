@@ -14,11 +14,11 @@ import com.cerniera.kit.withAlpha
 /**
  * The gauge (16 Nov 2026): one tank of charge, and the two readings it gives, hours on the main
  * screen and hours on the cover. Spend either and both fall, because it is the same tank: a trip
- * computer's two figures from one fuel level. Beneath them the reserve lamp, dark most days, lit
- * rosso when the main screen has less than the chosen hours left.
+ * computer's two figures from one fuel level. Both are always the time left (Job 56, 2 Jan 2027): on the
+ * charger the main one used to turn to the time added, beside a cover figure that still meant time left.
  *
- * Upright, the tank stands at the left and the figures stack beside it. Wide, the tank lies along
- * the foot and the figures stand side by side above it. The same drawing makes the widget.
+ * Upright, the tank stands at the left and the figures stack beside it. Wide, the tank lies under
+ * the two figures, with the sentence beneath it.
  */
 object Gauge {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -26,10 +26,8 @@ object Gauge {
 
     /** [ink] and [muted] are the light's own colours; the liquid and the lamp are fixed. */
     fun draw(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow = Flow()) {
-        e.fill?.let { return filling(c, cv, w, h, e, it, ink, muted, flow) }
-        val upright = h > w * 1.05f
-        val u = minOf(w, h)
-        if (upright) {
+        if (h > w * 1.05f) {
+            val u = minOf(w, h)
             val tankW = (w * 0.24f).coerceAtMost(u * 0.34f)
             tank(cv, RectF(0f, h * 0.04f, tankW, h * 0.96f), e, vertical = true, ink = ink, flow = flow)
             val x = tankW + w * 0.1f
@@ -42,23 +40,66 @@ object Gauge {
             y += big * 0.5f
             lamp(c, cv, x, y, big * 0.9f, e, ink, muted)
         } else {
-            val tankH = (h * 0.2f).coerceIn(u * 0.12f, u * 0.3f)
-            val big = (h * 0.3f).coerceAtMost(w * 0.11f)
-            val top = h * 0.08f
-            val small = small(c, big).coerceAtMost(big * 0.45f)
-            // The tank lies just under the figures and their lines, never stranded at the foot of a tall box
-            val lines = (if (flow.drain != null || e.finish?.words(::clock) != null) 1 else 0) + (if (e.amber != null) 1 else 0)
-            // A trip's line (Trasferta) can bring the words to four rows: those are measured, not guessed
-            val room = if (e.away == null && e.lost == null) small * (if (lines == 2) 3.8f else 2.3f)
-                else said(c, Canvas(), 0f, 0f, w, small, e, ink, muted, Flow(drain = flow.drain)) + small * 1.1f
-            val tankTop = minOf(h - tankH, top + big * 1.68f + room)
-            tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink, flow = flow)
-            figure(c, cv, 0f, top, "MAIN", e.hoursMain, e.learnedMain, big, ink, muted)
-            figure(c, cv, w * 0.42f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted)
-            said(c, cv, 0f, top + big * 1.68f, w, small, e, ink, muted, flow)
-            // The lamp sits at the far end, above the tank's F
-            lamp(c, cv, w * 0.82f, top + big * 0.25f, big * 0.8f, e, ink, muted, compact = true)
+            // In a pane of its own: as large as it stands whole, in the middle of the height it is given
+            var big = pair(c, e, w, 0.17f); val none = Canvas()
+            while (big > 20f * c.resources.displayMetrics.density && lying(c, none, w, 0f, big, e, ink, muted, flow) > h) big *= 0.96f
+            lying(c, cv, w, ((h - lying(c, none, w, 0f, big, e, ink, muted, flow)) / 2f).coerceAtLeast(0f), big, e, ink, muted, flow)
         }
+    }
+
+    /** The height the gauge takes lying down at [w] wide, for the cover's column. */
+    fun height(c: Context, w: Float, e: Estimate): Float = lying(c, Canvas(), w, 0f, pair(c, e, w, 0.145f), e, 0, 0, Flow())
+
+    /** The size at which both figures stand side by side in [w]: [part] of it, or less for long ones. */
+    fun pair(c: Context, e: Estimate, w: Float, part: Float): Float {
+        val big = w * part
+        p.typeface = Kit.display(c); p.textSize = big; p.letterSpacing = 0f
+        val widest = maxOf(p.measureText(hm(e.hoursMain)), p.measureText(hm(e.hoursCover)))
+        return if (widest > w * 0.45f) big * w * 0.45f / widest else big
+    }
+
+    /**
+     * Lying down (Job 56, 2 Jan 2027): the two figures, the tank straight beneath them, then what there is to say. The
+     * tank keeps its place whatever is said, on the charger and off it. Returns the y it ends at.
+     */
+    fun lying(c: Context, cv: Canvas, w: Float, top: Float, big: Float, e: Estimate, ink: Int, muted: Int, flow: Flow): Float {
+        val d = c.resources.displayMetrics.density
+        var y = figure(c, cv, 0f, top, "MAIN", e.hoursMain, e.learnedMain, big, ink, muted)
+        y = maxOf(y, figure(c, cv, w * 0.53f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted))
+        // The lamp, only while it is lit: dark, it was a grey pill that read as a switch
+        if (e.reserve) lamp(c, cv, w - big * 0.42f, top + big * 0.06f, big * 0.55f, e, ink, muted, compact = true)
+        val tankH = (w * 0.11f).coerceAtMost(big * 0.85f)
+        val box = RectF(0f, y + big * 0.48f, w, y + big * 0.48f + tankH)
+        tank(cv, box, e, vertical = false, ink = ink, flow = flow)
+        percent(c, cv, box, e, flow, ink)
+        val small = (big * 0.3f).coerceIn(13f * d, 17f * d)
+        return said(c, cv, 0f, box.bottom + small * 0.95f, w, small, e, ink, muted, flow) + small * 0.35f
+    }
+
+    /** The charge as a number inside the lying tank: past the liquid's edge, or in it where there is no clear glass to stand on. */
+    private fun percent(c: Context, cv: Canvas, box: RectF, e: Estimate, flow: Flow, ink: Int) {
+        val d = c.resources.displayMetrics.density
+        val inner = inner(box, false)
+        val level = flow.drain?.level ?: e.level
+        fun at(l: Float) = inner.left + inner.width() * (l / 100f).coerceIn(0f, 1f)
+        p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT; p.letterSpacing = 0f
+        p.typeface = Kit.sans(c, 500); p.textSize = (box.height() * 0.36f).coerceIn(12f * d, 16f * d)
+        val words = "${level.toInt()}%"; val tw = p.measureText(words); val gap = 9f * d
+        val edge = at(level); val mark = mark(e)?.let(::at)
+        // Ruled glass (a trip's top-up, a loss) is no ground for a number
+        val ruled = e.fill == null && flow.drain == null && (e.away?.top != null || e.lost != null)
+        fun clear(l: Float) = l >= inner.left + gap * 0.6f && l + tw <= inner.right - gap && (mark == null || mark < l - gap * 0.5f || mark > l + tw + gap * 0.5f)
+        val after = edge + gap; val within = edge - gap - tw
+        val x = when {
+            !ruled && clear(after) -> after
+            clear(within) -> within
+            !ruled && mark != null && mark > edge && clear(mark + gap) -> mark + gap
+            clear(inner.left + gap * 1.4f) && inner.left + gap * 1.4f + tw < edge - gap * 0.5f -> inner.left + gap * 1.4f
+            else -> return
+        }
+        // On the liquid, the dark its own mark is cut in; on the glass, the page's ink
+        p.color = if (x + tw <= edge) (if (e.reserve) 0xFFFFFFFF.toInt() else 0xFF2A1D08.toInt()) else ink
+        cv.drawText(words, x, box.centerY() + p.textSize * 0.36f, p)
     }
 
     /**
@@ -76,6 +117,11 @@ object Gauge {
      * pace after its amber one. Returns the y below.
      */
     private fun said(c: Context, cv: Canvas, x: Float, top: Float, w: Float, small: Float, e: Estimate, ink: Int, muted: Int, flow: Flow): Float {
+        // On the charger (Rifornimento): when there will be enough, and what for, a row each
+        e.fill?.let { f ->
+            val trip = e.away?.filling(::clock)
+            return line(c, cv, x, top, w, small, trip ?: f.enough(::clock), if (trip != null) Kit.GOOD else bead(f), ink, rows = true)
+        }
         var y = top; val shown = flow.said
         if (shown < 1f) cv.saveLayerAlpha(null, (shown * 255).toInt())
         // An app's row touched: its answer stands where the forecast's does
@@ -103,61 +149,20 @@ object Gauge {
         return y
     }
 
-    /** At rest on the main screen, the words across the crease from the tank: figures, sentence, lamp. */
+    /** On the main screen, the words across the crease from the tank: figures, sentence, and the lamp while it is lit. */
     fun resting(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow) {
-        var big = minOf(h * 0.19f, w * 0.26f)
-        // With a trip's line as well, or what was lost with the screen off, the figures give a little until everything stands in the pane
-        if (e.away != null || e.lost != null) while (big > h * 0.1f && big * 3.44f + said(c, Canvas(), 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * 0.95f > h) big *= 0.96f
+        val none = Canvas(); var big = w * 0.235f
+        fun whole() = big * 3.44f + said(c, none, 0f, 0f, w, small(c, big), e, ink, muted, Flow(drain = flow.drain)) + big * (if (e.reserve) 0.95f else 0.1f)
+        // The figures give a little until everything stands in the pane
+        while (big > h * 0.1f && whole() > h) big *= 0.97f
         var y = figure(c, cv, 0f, 0f, "MAIN SCREEN", e.hoursMain, e.learnedMain, big, ink, muted)
         y = figure(c, cv, 0f, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
         y = said(c, cv, 0f, y + big * 0.42f, w, small(c, big), e, ink, muted, flow)
-        // The tank names its own level, so the lamp has words only when it is lit
-        lamp(c, cv, big * 0.1f, y + big * 0.45f, big * 0.8f, e, ink, muted, compact = !e.reserve)
+        if (e.reserve) lamp(c, cv, big * 0.1f, y + big * 0.45f, big * 0.8f, e, ink, muted)
     }
 
     /** Which of the gauge a view draws: all of it, or on the main screen the tank and the words apart. */
     enum class Part { ALL, TANK, WORDS }
-
-    /**
-     * On the charger (Rifornimento, 18 Dec 2026): the main figure becomes the hours put back, with when
-     * there will be enough beneath it, and the tank fills towards a mark on its wall. The same places as
-     * the gauge at rest, so plugging in changes what it says and not where it says it.
-     */
-    private fun filling(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, f: Fill, ink: Int, muted: Int, flow: Flow) {
-        val upright = h > w * 1.05f
-        val u = minOf(w, h)
-        if (upright) {
-            val tankW = (w * 0.24f).coerceAtMost(u * 0.34f)
-            tank(cv, RectF(0f, h * 0.04f, tankW, h * 0.96f), e, vertical = true, ink = ink, flow = flow)
-            val x = tankW + w * 0.1f
-            words(c, cv, x, h * 0.04f, w - x, h * 0.92f, e, f, ink, muted, lamp = true)
-        } else {
-            val tankH = (h * 0.2f).coerceIn(u * 0.12f, u * 0.3f)
-            val big = (h * 0.3f).coerceAtMost(w * 0.11f)
-            val top = h * 0.08f
-            val small = (big * 0.3f).coerceAtLeast(12f * c.resources.displayMetrics.density).coerceAtMost(big * 0.45f)
-            val tankTop = minOf(h - tankH, top + big * 1.52f + small * 3.7f)
-            tank(cv, RectF(0f, tankTop, w, tankTop + tankH), e, vertical = false, ink = ink, flow = flow)
-            put(c, cv, 0f, top, "MAIN", f, big, w * 0.44f, ink)
-            figure(c, cv, w * 0.5f, top, "COVER", e.hoursCover, e.learnedCover, big, ink, muted)
-            val y = line(c, cv, 0f, top + big * 1.52f, w, small, f.put(::clock), null, muted)
-            line(c, cv, 0f, y + small * 0.45f, w, small, e.away?.filling(::clock) ?: f.enough(::clock), if (e.away?.filling(::clock) != null) Kit.GOOD else bead(f), ink)
-            lamp(c, cv, w * 0.88f, top + big * 0.1f, big * 0.8f, e, ink, muted, compact = true)
-        }
-    }
-
-    /** The words alone, set as large as the room allows: the main figure and its two lines, then the cover's. */
-    fun words(c: Context, cv: Canvas, x: Float, top: Float, w: Float, h: Float, e: Estimate, f: Fill, ink: Int, muted: Int, lamp: Boolean = false) {
-        val big = minOf(h * (if (lamp) 0.15f else 0.19f), w * 0.26f)
-        val small = (big * 0.3f).coerceAtLeast(12f * c.resources.displayMetrics.density)
-        var y = put(c, cv, x, top, "MAIN SCREEN", f, big, w, ink)
-        y = line(c, cv, x, y + small * 0.95f, w, small, f.put(::clock), null, muted)
-        // Short for a trip, the charge is for that first (Trasferta); then for the usual day, as ever
-        y = line(c, cv, x, y + small * 0.5f, w, small, e.away?.filling(::clock) ?: f.enough(::clock), if (e.away?.filling(::clock) != null) Kit.GOOD else bead(f), ink)
-        y = figure(c, cv, x, y + big * 0.5f, "COVER SCREEN", e.hoursCover, e.learnedCover, big, ink, muted)
-        // Apart from the tank, the charge is named on the tank itself
-        if (lamp) lamp(c, cv, x, y + big * 0.42f, big * 0.9f, e, ink, muted)
-    }
 
     /** The tank alone, standing the height of its pane, with its marks named beside it. */
     fun standing(c: Context, cv: Canvas, w: Float, h: Float, e: Estimate, ink: Int, muted: Int, flow: Flow) {
@@ -194,7 +199,7 @@ object Gauge {
         }
         // Short for a trip, the mark is the trip's (Trasferta), as the words are
         if (trip(e) != null) mark(e)?.let { name(it, "enough for your trip", Kit.CHAMPAGNE) }
-        else f.enoughLevel?.takeIf { it <= f.top }?.let { name(it, f.enoughAt?.takeIf { !f.done }?.let { t -> "enough at ${clock(t)}" } ?: "enough", Kit.CHAMPAGNE) }
+        else f.enoughLevel?.takeIf { it <= f.top }?.let { name(it, "enough", Kit.CHAMPAGNE) }
         if (f.top < 100f) name(f.top, "stops at ${f.top.toInt()}%", muted)
         name(e.level, "${e.level.toInt()}%", ink)
         f.since?.let { name(f.from, clock(it), muted) }
@@ -209,28 +214,15 @@ object Gauge {
     /** Green while it fills, the charge's own colour on today's line; champagne once there is enough. */
     private fun bead(f: Fill) = if (f.done) Kit.CHAMPAGNE else if (f.short) AMBER else Kit.GOOD
 
-    /** The eyebrow and "+2 h 50", made smaller rather than cut. Returns the y below it. */
-    private fun put(c: Context, cv: Canvas, x: Float, top: Float, label: String, f: Fill, big: Float, width: Float, ink: Int): Float {
-        p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT
-        p.typeface = Kit.sans(c, 500); p.textSize = big * 0.24f; p.letterSpacing = 0.16f; p.color = Kit.CHAMPAGNE
-        var y = top + p.textSize
-        cv.drawText(label, x, y, p)
-        p.letterSpacing = 0f; p.typeface = Kit.display(c); p.textSize = big; p.color = ink
-        val m = p.measureText(f.figure()); if (m > width) p.textSize *= width / m
-        y += big * 1.02f
-        cv.drawText(f.figure(), x, y, p)
-        return y
-    }
-
     /** One line, or its halves on two, after a bead where it has one. Never cut. Returns the y below it. */
-    private fun line(c: Context, cv: Canvas, x: Float, top: Float, width: Float, size: Float, words: String, bead: Int?, ink: Int): Float {
+    private fun line(c: Context, cv: Canvas, x: Float, top: Float, width: Float, size: Float, words: String, bead: Int?, ink: Int, rows: Boolean = false): Float {
         p.shader = null; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT; p.letterSpacing = 0f
         p.typeface = Kit.sans(c, 450); p.textSize = size
         val r = size * 0.36f
         val cx = x + r * 1.7f  // the glow stays inside the view
         val tx = if (bead != null) cx + r * 1.7f + size * 0.3f else x
         val room = width - (tx - x)
-        val lines = if (p.measureText(words) <= room) listOf(words) else words.split(" · ")
+        val lines = if (!rows && p.measureText(words) <= room) listOf(words) else words.split(" · ")
         val widest = lines.maxOf { p.measureText(it) }
         if (widest > room) p.textSize *= room / widest
         var y = top + p.textSize
@@ -409,7 +401,7 @@ object Gauge {
     /** Spia's amber (fold-taskbar, 30 Nov 2026): the same lamp colour across the family. */
     const val AMBER = 0xFFF5A232.toInt()
 
-    /** The reserve lamp: an ember most days, lit rosso with a glow in reserve. */
+    /** The reserve lamp: lit rosso with a glow in reserve, and not there otherwise. */
     private fun lamp(c: Context, cv: Canvas, x: Float, top: Float, size: Float, e: Estimate, ink: Int, muted: Int, compact: Boolean = false) {
         val lw = size * 0.62f; val lh = size * 0.34f
         r.set(x, top, x + lw, top + lh)
@@ -419,8 +411,8 @@ object Gauge {
             val g = RectF(r).apply { inset(-lh * 0.45f, -lh * 0.45f) }
             cv.drawRoundRect(g, g.height() / 2, g.height() / 2, p)
             p.color = Kit.Fixed.ROSSO
-        } else p.color = withAlpha(ink, 0.12f)
-        cv.drawRoundRect(r, lh / 2, lh / 2, p)
+            cv.drawRoundRect(r, lh / 2, lh / 2, p)
+        }
         if (compact) return
         p.typeface = Kit.sans(c, 450); p.textSize = (size * 0.28f).coerceAtLeast(12f * c.resources.displayMetrics.density); p.textAlign = Paint.Align.LEFT
         p.color = if (e.reserve) ink else muted
@@ -431,7 +423,7 @@ object Gauge {
             e.reserve -> "Reserve: stay folded"
             else -> "${e.level.toInt()}% left"
         }
-        cv.drawText(words, x + lw + size * 0.22f, top + lh / 2 + p.textSize * 0.36f, p)
+        cv.drawText(words, if (e.reserve) x + lw + size * 0.22f else x, top + lh / 2 + p.textSize * 0.36f, p)
     }
 }
 
@@ -629,7 +621,7 @@ private fun Gauge.sliver(c: Context, cv: Canvas, s: com.cerniera.kit.Surface, e:
 }
 
 /** The gauge as a view, for the app. */
-class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settle: Boolean = false) : View(c) {
+class GaugeView(c: Context, val part: Gauge.Part = Gauge.Part.ALL, settle: Boolean = false, private val rises: Boolean = true) : View(c) {
     /** Off the charger, as Riserva opens: a glance is the level and its mark, then the sentence settles in, once. */
     private var said = if (settle && android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f
     private var settling: android.animation.ValueAnimator? = if (said == 1f) null else android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -681,7 +673,7 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
         if (motion != null) return
         motion = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 5200; repeatCount = android.animation.ValueAnimator.INFINITE; interpolator = null
-            var first = true
+            var first = rises
             addUpdateListener {
                 val t = it.animatedFraction
                 if (first) { rise = Kit.ease.getInterpolation((t * 5200 / 1100).coerceAtMost(1f)); if (rise >= 1f) first = false }
@@ -696,23 +688,26 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
     override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); move() }
 
     var estimate: Estimate? = null
-        set(v) { val tall = (field?.away != null) != (v?.away != null) || (field?.lost != null) != (v?.lost != null); field = v; if (tall) requestLayout(); move(); contentDescription = drain?.words ?: v?.let { said(it) }; invalidate() }
+        set(v) { val first = field == null; field = v; if (!first) requestLayout(); move(); contentDescription = drain?.words ?: v?.let { said(it) }; invalidate() }
 
     private fun said(e: Estimate) = e.let { it.fill?.let { f ->
-            "Charging, ${it.level.toInt()} percent. Main screen ${f.figure()}, ${f.put(::clock)}. ${it.away?.filling(::clock) ?: f.enough(::clock)}. Cover screen ${hm(it.hoursCover)}".replace(" · ", ", ") } ?: "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" +
+            "Charging, ${it.level.toInt()} percent. Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${f.added(::clock)}. ${it.away?.filling(::clock) ?: f.enough(::clock)}".replace(" · ", ", ") } ?: "Main screen ${hm(it.hoursMain)}, cover screen ${hm(it.hoursCover)}, ${it.level.toInt()} percent" +
             (it.finish?.words(::clock)?.let { s -> ". ${s.replace(" · ", ", ")}" } ?: "") + (it.away?.let { a -> ". ${a.trip.title}: ${a.words(::clock).replace(" · ", ", ")}" } ?: "") + (it.amber?.let { a -> ". ${a.replace(" · ", ", ")}" } ?: "") + (if (it.reserve) ", reserve" else "") }
 
-    // Given a height by its pane, it takes it; in the cover's single column it asks for up to 300 dp. The words
-    // alone ask for up to 360: they scroll with the page, which gives no height of its own
+    /** The words' height in a column that gives none of its own (the main screen's right half), in px. */
+    var room = 0
+
+    // Given a height by its pane, it takes it; in the cover's column it asks for exactly what it draws
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
-        val more = estimate?.let { it.fill == null && (it.away != null || it.lost != null) } == true
         val height = if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h)
-            else (if (part == Gauge.Part.WORDS) minOf(((if (more) 420 else 360) * resources.displayMetrics.density).toInt(), width * (if (more) 21 else 18) / 20) else minOf((300 * resources.displayMetrics.density).toInt(), width / 2) +
-                // The amber line of a loss can take two rows on a narrow phone: the tank moves down rather than touch it
-                (if (estimate?.lost != null && estimate?.fill == null) (36 * resources.displayMetrics.density).toInt() else 0)).let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(it, MeasureSpec.getSize(h)) else it }
-        setMeasuredDimension(width, height)
+            else if (part == Gauge.Part.WORDS) (if (room > 0) room else width)
+            else estimate?.let { Math.ceil(Gauge.height(context, width.toFloat(), it).toDouble()).toInt() } ?: 0
+        setMeasuredDimension(width, if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) minOf(height, MeasureSpec.getSize(h)) else height)
     }
+
+    /** True in the column, where the gauge is drawn at the size its height was measured for. */
+    var column = false
 
     override fun onDraw(canvas: Canvas) {
         val e = estimate ?: return
@@ -720,10 +715,10 @@ class GaugeView(c: Context, private val part: Gauge.Part = Gauge.Part.ALL, settl
         val f = e.fill
         val flow = Gauge.Flow(if (rise < 1f && f != null) f.from + (e.level - f.from) * rise else low, tide, said, drain)
         when {
+            part == Gauge.Part.ALL && column -> Gauge.lying(context, canvas, w, 0f, Gauge.pair(context, e, w, 0.145f), e, Kit.INK, Kit.MUTED, flow)
             part == Gauge.Part.ALL -> Gauge.draw(context, canvas, w, h, e, Kit.INK, Kit.MUTED, flow = flow)
             part == Gauge.Part.TANK -> Gauge.standing(context, canvas, w, h, e, Kit.INK, Kit.MUTED, flow)
-            f == null -> Gauge.resting(context, canvas, w, h, e, Kit.INK, Kit.MUTED, flow)
-            else -> Gauge.words(context, canvas, 0f, 0f, w, h, e, f, Kit.INK, Kit.MUTED)
+            else -> Gauge.resting(context, canvas, w, h, e, Kit.INK, Kit.MUTED, flow)
         }
     }
 }
